@@ -806,9 +806,12 @@ function impRowEl(r) {
   const selP = el('select', { class: 'sel' + (r.sel && !r.figlio ? ' missing' : ''), 'aria-label': 'Categoria' });
   const selF = el('select', { class: 'sel' + (r.sel && !r.figlio ? ' missing' : ''), 'aria-label': 'Sottocategoria' });
   const fillP = () => fill(selP, [el('option', { value: '' }, 'Categoria…')].concat(S.cfg.categorie.map(c => el('option', { value: c.padre }, c.padre))));
+  // Tutte le sottocategorie, raggruppate per padre: quella del padre scelto in cima
   const fillF = () => {
-    const c = S.cfg.categorie.find(c => c.padre === r.padre);
-    fill(selF, [el('option', { value: '' }, 'Sottocategoria…')].concat(c ? c.figli.map(f => el('option', { value: f }, f)) : []));
+    const gruppi = S.cfg.categorie.slice().sort((a, b) =>
+      (b.padre === r.padre) - (a.padre === r.padre) || a.padre.localeCompare(b.padre));
+    fill(selF, [el('option', { value: '' }, 'Sottocategoria…')].concat(gruppi.map(c =>
+      el('optgroup', { label: c.padre }, c.figli.slice().sort((a, b) => a.localeCompare(b)).map(f => el('option', { value: f }, f))))));
     selF.value = r.figlio || '';
   };
   fillP(); selP.value = r.padre || ''; fillF();
@@ -822,6 +825,10 @@ function impRowEl(r) {
   selF.onchange = () => {
     r.figlio = selF.value || null;
     r.fonte = r.figlio ? 'manuale' : null;
+    if (r.figlio && padreOf[r.figlio] && padreOf[r.figlio] !== r.padre) {
+      r.padre = padreOf[r.figlio]; // sottocategoria scelta prima: la categoria padre si compila da sola
+      selP.value = r.padre; fillF();
+    }
     if (r.figlio) {
       r.sel = r.stato === 'nuovo' ? true : r.sel; chk.checked = r.sel; card.classList.toggle('off', !r.sel);
       // Stesso esercente nello stesso file: propongo la stessa categoria dove non l'hai già scelta tu
