@@ -207,3 +207,6 @@ details[open] summary{margin-bottom:10px}
 .issue li{margin:4px 0;font-size:13.5px}
 .issue ul{margin:6px 0 0;padding-left:18px}
 mark{background:rgba(37,125,224,.18);color:inherit;border-radius:3px}
+.cat-plus{border:1px solid var(--line);background:var(--chip);color:var(--accent);border-radius:8px;padding:2px 8px;font-size:13px;font-weight:700;cursor:pointer;flex:none}
+.cat-f.new{animation:flash 1.6s ease-out}
+@keyframes flash{from{background:rgba(37,125,224,.22)}to{background:transparent}}
