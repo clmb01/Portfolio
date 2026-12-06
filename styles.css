@@ -247,3 +247,30 @@ mark{background:rgba(37,125,224,.18);color:inherit;border-radius:3px}
 .cc-row .s{font-size:12.5px;color:var(--muted);margin-top:1px;overflow-wrap:anywhere}
 .cc-tip{margin-top:12px;font-size:13px;background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
 .cc-tip b{color:var(--accent)}
+
+/* ---------- Investimenti ---------- */
+.drawer-group .chev{width:16px;height:16px;margin-left:auto;transition:transform .15s}
+.drawer-group[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.drawer-sub{display:flex;flex-direction:column;gap:2px;margin:0 0 4px 22px;padding-left:10px;border-left:2px solid var(--line)}
+.drawer-item.sub{padding:9px 10px;font-size:14px}
+.sel.wide{width:100%;font-weight:500}
+.fl{display:block;margin:10px 0 5px}
+.st-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+.st-grid .span2{grid-column:1/-1}
+@media (min-width:900px){.st-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.st-grid .span2{grid-column:span 2}}
+.st-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+@media (min-width:900px){.st-list{display:grid;grid-template-columns:1fr 1fr;align-items:start}}
+.st-row{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:11px 14px;box-shadow:var(--shadow);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 12px;align-items:center}
+.st-row.new{animation:flash 1.6s ease-out}
+.st-row .n{font-weight:650;font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-row .v{font-weight:700;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.st-row .d{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.st-row .act{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:4px}
+.tag{font-size:11.5px;font-weight:650;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--chip);color:var(--muted)}
+.tag.buy{color:var(--text);border-color:var(--s1)}
+.tag.sell{color:var(--text);border-color:var(--s2)}
+.px{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.px .k{font-size:12px;color:var(--muted);font-weight:600}
+.px .v{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.px .s{font-size:12px;color:var(--muted);margin-top:1px;font-variant-numeric:tabular-nums}
+.cc-desc .tag{margin-right:4px}

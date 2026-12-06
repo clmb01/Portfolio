@@ -60,6 +60,11 @@
       <button class="drawer-item" data-view="imp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span>Importa movimenti<small>Da estratto conto .xlsx</small></span></button>
       <button class="drawer-item" data-view="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6M3 12h6M3 19h6"/><path d="M13 5h8M15 12h6M15 19h6"/><path d="M11 5v14M11 12h2M11 19h2"/></svg><span>Categorie<small>Padre, sottocategorie e nuove voci</small></span></button>
       <button class="drawer-item" data-view="cc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>Conti correnti<small>Ultima operazione e ultimo import</small></span></button>
+      <button class="drawer-item drawer-group" id="drawerInvBtn" aria-expanded="false" aria-controls="drawerInv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M3 21h18"/></svg><span>Investimenti<small>DB_Stock: transazioni e prezzi</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div id="drawerInv" class="drawer-sub hidden">
+        <button class="drawer-item sub" data-view="st1"><span>Transazioni<small>ST01 · consulta, inserisci, duplica</small></span></button>
+        <button class="drawer-item sub" data-view="st2"><span>Prezzi e sync<small>ST02 prezzi live · ST03 ultima sync</small></span></button>
+      </div>
       <div class="drawer-sep"></div>
       <button class="drawer-item" id="drawerSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Impostazioni<small>Indirizzo dello script e chiave</small></span></button>
     </aside>
@@ -245,6 +250,61 @@
     <section id="v-cc" class="view hidden">
       <div id="ccList" class="cat-grid" style="margin-top:0"></div>
       <p class="note" id="ccSrc"></p>
+    </section>
+
+    <!-- ---------- INVESTIMENTI: TRANSAZIONI (ST01) ---------- -->
+    <section id="v-st1" class="view hidden">
+      <div class="kpis" id="st1Kpis"></div>
+      <div class="card hidden" id="st1Form" style="margin-top:12px">
+        <div class="l"><span id="st1FormTitle" style="text-transform:none;letter-spacing:0">Nuova transazione</span><button class="link" id="st1Close">Chiudi</button></div>
+        <label class="cs fl" for="stTitolo">Titolo</label>
+        <select id="stTitolo" class="sel wide"></select>
+        <div class="st-grid">
+          <div><label class="cs fl" for="stIsin">ISIN</label><input id="stIsin" class="f" maxlength="12" autocomplete="off" autocapitalize="characters"></div>
+          <div><label class="cs fl" for="stSimbolo">Simbolo</label><input id="stSimbolo" class="f" maxlength="30" autocomplete="off"></div>
+          <div class="span2"><label class="cs fl" for="stNome">Nome</label><input id="stNome" class="f" maxlength="120" autocomplete="off"></div>
+          <div><label class="cs fl" for="stTipologia">Tipologia</label><input id="stTipologia" class="f" list="stTipologie" autocomplete="off"><datalist id="stTipologie"></datalist></div>
+          <div><label class="cs fl" for="stArea">Area geografica</label><select id="stArea" class="sel wide"></select></div>
+          <div><label class="cs fl" for="stSettore">Settore</label><select id="stSettore" class="sel wide"></select></div>
+          <div><label class="cs fl" for="stMercato">Mercato</label><select id="stMercato" class="sel wide"></select></div>
+          <div><label class="cs fl" for="stIntermedio">Intermediario</label><select id="stIntermedio" class="sel wide"></select></div>
+          <div><label class="cs fl" for="stValuta">Valuta</label><select id="stValuta" class="sel wide"></select></div>
+        </div>
+        <div class="sub">
+          <div class="seg big" id="stTipo"></div>
+          <div class="st-grid" style="margin-top:10px">
+            <div><label class="cs fl" for="stData">Data</label><input id="stData" type="date" class="f"></div>
+            <div><label class="cs fl" for="stQta">Quantità</label><input id="stQta" class="f" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+            <div><label class="cs fl" for="stPrezzo">Prezzo unitario</label><input id="stPrezzo" class="f" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>
+            <div><label class="cs fl" for="stComm">Commissioni</label><input id="stComm" class="f" inputmode="decimal" autocomplete="off" placeholder="facoltative"></div>
+          </div>
+          <p class="note" id="stValore"></p>
+        </div>
+        <div class="row" style="gap:10px">
+          <button id="stSave" class="btn" disabled>Salva</button>
+          <button id="stSaveDup" class="btn ghost" disabled>Salva e duplica</button>
+        </div>
+        <p class="note" id="stMsg"></p>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <div class="row" style="margin-bottom:10px">
+          <input id="st1Search" class="f" placeholder="Cerca titolo, ISIN o simbolo" autocomplete="off">
+          <button id="st1New" class="btn" style="width:auto;flex:none;padding:12px 14px;font-size:14px">+ Nuova</button>
+        </div>
+        <div id="st1Chips" class="chips scroll"></div>
+      </div>
+      <div id="st1List" class="st-list"></div>
+      <p class="note" id="st1Src"></p>
+    </section>
+
+    <!-- ---------- INVESTIMENTI: PREZZI E SYNC (ST02 / ST03) ---------- -->
+    <section id="v-st2" class="view hidden">
+      <div class="kpis" id="st2Kpis"></div>
+      <div class="filters" style="margin:12px 0 0">
+        <div class="seg" id="st2Filter"><button data-v="all" class="on">Tutti</button><button data-v="pos">In portafoglio</button><button data-v="nolive">Senza prezzo live</button></div>
+      </div>
+      <div id="st2List" class="cat-grid"></div>
+      <p class="note" id="st2Src"></p>
     </section>
 
     <!-- ---------- PATRIMONIO ---------- -->

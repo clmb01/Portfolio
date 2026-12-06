@@ -116,7 +116,7 @@ $('cfgSave').onclick = async () => {
     $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
   } finally { $('cfgSave').disabled = false; }
 };
-$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else refreshAll(true); };
+$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else refreshAll(true); };
 
 function boot() {
   if (!store.get('cfg', null)) { showSetup(false); return; }
@@ -149,16 +149,19 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', pat: 'Patrimonio' };
+const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', st1: 'Transazioni', st2: 'Prezzi e sync', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(v) {
   S.view = v;
   document.querySelectorAll('#nav button, .drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'st1', 'st2', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
   else if (v === 'cc') loadConti(true);
+  else if (v === 'st1') loadSt1(false);
+  else if (v === 'st2') loadSt2(true);
+  if (v === 'st1' || v === 'st2') setInvOpen(true);
   else if (v !== 'ins') renderStatsViews();
   window.scrollTo(0, 0);
 }
@@ -177,6 +180,11 @@ $('drawerBackdrop').onclick = () => openDrawer(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') openDrawer(false); });
 document.querySelectorAll('.drawer-item[data-view]').forEach(b => b.onclick = () => { openDrawer(false); go(b.dataset.view); });
 $('drawerSettings').onclick = () => { openDrawer(false); showSetup(true); };
+function setInvOpen(open) {
+  $('drawerInv').classList.toggle('hidden', !open);
+  $('drawerInvBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+$('drawerInvBtn').onclick = () => setInvOpen($('drawerInv').classList.contains('hidden'));
 
 /* ======================= INSERISCI ======================= */
 const INCOME = /( IN$|^Stipendio$|^Mensilità Extra$|^Dividenti$)/i;
@@ -1185,6 +1193,260 @@ function renderConti2() {
   }));
   $('ccSrc').textContent = 'Fonte: foglio ContiCorrenti di DB_Operazioni (da DB_Dati) e registro IM02_Movimenti_Importati · aggiornato ' +
     new Date(C.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
+}
+
+
+/* ======================= INVESTIMENTI (DB_Stock) ======================= */
+const fmtNum = (n, d) => n === null || n === undefined ? '—' : Number(n).toLocaleString('it-IT', { maximumFractionDigits: d === undefined ? 4 : d });
+function parseNum(v) {
+  let t = String(v || '').replace(/[€\s]/g, '');
+  if (!t) return NaN;
+  if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+  const n = Number(t);
+  return isFinite(n) ? n : NaN;
+}
+
+/* --- Transazioni (ST01): consultazione, inserimento, duplica --- */
+S.st1 = store.get('st1', null);
+S.st1Ui = { q: '', isin: 'all', limite: 60, nuovi: [] };
+let st1Loading = false;
+async function loadSt1(force, manual) {
+  if (S.st1) renderSt1(); else fill($('st1List'), [el('div', { class: 'skeleton' })]);
+  if (st1Loading || (!force && S.st1 && Date.now() - (S.st1.ts || 0) < 2 * 60e3)) return;
+  st1Loading = true; $('btnRefresh').classList.add('spin');
+  try {
+    const r = await api('stockInit');
+    S.st1 = { transazioni: r.transazioni, liste: r.liste, ts: Date.now() };
+    store.set('st1', S.st1);
+    if (S.view === 'st1') renderSt1();
+    if (manual) toast('Transazioni aggiornate');
+  } catch (e) {
+    toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
+    if (!S.st1) fill($('st1List'), [el('div', { class: 'card note' }, 'DB_Stock non disponibile: ' + e.message)]);
+  } finally { st1Loading = false; $('btnRefresh').classList.remove('spin'); }
+}
+function titoliSt1() {
+  const m = {};
+  S.st1.transazioni.forEach(t => {
+    const o = m[t.isin] || (m[t.isin] = { isin: t.isin, nome: t.nome, simbolo: t.simbolo, n: 0, ultima: t });
+    o.n++;
+    if ((t.data || '') >= (o.ultima.data || '')) { o.ultima = t; o.nome = t.nome; o.simbolo = t.simbolo; }
+  });
+  return Object.values(m).sort((a, b) => b.n - a.n || a.nome.localeCompare(b.nome));
+}
+function renderSt1() {
+  const T = S.st1, U = S.st1Ui;
+  if (!T) return;
+  const tx = T.transazioni;
+  const netto = tx.reduce((t, x) => t + (/vendit/i.test(x.tipo) ? -1 : 1) * (x.qta || 0) * (x.prezzo || 0), 0);
+  const ultima = tx.reduce((m, x) => (x.data && x.data > m ? x.data : m), '');
+  const tit = titoliSt1();
+  fill($('st1Kpis'), [
+    kpi('Transazioni', String(tx.length), 'in ST01'),
+    kpi('Titoli', String(tit.length), 'ISIN diversi'),
+    kpi('Capitale investito', eur0(netto), 'acquisti meno vendite'),
+    kpi('Ultima transazione', ultima ? fmtD(ultima) : '—', '')
+  ]);
+  fill($('st1Chips'), [chip('Tutti', U.isin === 'all', () => { U.isin = 'all'; renderSt1(); }, 'sm')]
+    .concat(tit.map(t => chip(t.simbolo || t.nome, U.isin === t.isin, () => { U.isin = U.isin === t.isin ? 'all' : t.isin; renderSt1(); }, 'sm'))));
+  const search = $('st1Search');
+  if (search.value !== U.q) search.value = U.q;
+  search.oninput = () => { U.q = search.value; U.limite = 60; renderSt1(); };
+  const q = U.q.trim().toLowerCase();
+  const lista = tx.filter(t => (U.isin === 'all' || t.isin === U.isin) &&
+    (!q || [t.nome, t.isin, t.simbolo].some(x => x.toLowerCase().indexOf(q) >= 0)))
+    .sort((a, b) => (b.data || '').localeCompare(a.data || '') || (Number(b.id) || 0) - (Number(a.id) || 0));
+  const righe = lista.slice(0, U.limite).map(t => {
+    const vendita = /vendit/i.test(t.tipo);
+    return el('div', { class: 'st-row' + (U.nuovi.indexOf(t.id) >= 0 ? ' new' : '') },
+      el('div', { class: 'n' }, t.nome + (t.simbolo ? ' · ' + t.simbolo : '')),
+      el('div', { class: 'v' }, eur((t.qta || 0) * (t.prezzo || 0))),
+      el('div', { class: 'd', style: 'grid-column:1/-1' }, (t.data ? fmtD(t.data) : '—') + ' · ' + fmtNum(t.qta) + ' × ' + fmtNum(t.prezzo) + ' ' + (t.valuta || '') +
+        ' · ' + t.intermedio + ' · ' + t.mercato + (t.commissioni ? ' · comm. ' + eur(t.commissioni) : '')),
+      el('div', { class: 'act' },
+        el('span', { class: 'tag ' + (vendita ? 'sell' : 'buy') }, t.tipo || '—'),
+        t.tipologia ? el('span', { class: 'tag' }, t.tipologia) : null,
+        t.id !== null ? el('span', { class: 'id' }, 'ID ' + t.id) : null,
+        el('span', { style: 'flex:1' }),
+        el('button', { class: 'chip sm', onclick: () => openStForm(t, true) }, 'Duplica')));
+  });
+  if (lista.length > U.limite) righe.push(el('button', { class: 'btn ghost', onclick: () => { U.limite += 60; renderSt1(); } }, 'Mostra altre ' + Math.min(60, lista.length - U.limite)));
+  fill($('st1List'), righe.length ? righe : [el('div', { class: 'card note' }, 'Nessuna transazione trovata')]);
+  $('st1Src').textContent = 'Fonte: DB_Stock, scheda ST01_Transazioni · aggiornato ' + new Date(T.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) +
+    '. Le nuove righe vengono aggiunte in fondo a ST01 con ID e Valore calcolati dalle formule del foglio.';
+}
+
+/* Modulo nuova / duplica */
+const ST_CAMPI = ['isin', 'simbolo', 'nome', 'tipologia', 'area', 'settore', 'mercato', 'intermedio', 'valuta'];
+const ST_ID = { isin: 'stIsin', simbolo: 'stSimbolo', nome: 'stNome', tipologia: 'stTipologia', area: 'stArea', settore: 'stSettore', mercato: 'stMercato', intermedio: 'stIntermedio', valuta: 'stValuta' };
+const ST_LISTA = { area: 'area', settore: 'settore', mercato: 'mercato', intermedio: 'intermedio', valuta: 'valuta' };
+S.stTipo = 'Acquisto';
+let stBusy = false;
+$('st1New').onclick = () => openStForm(null, false);
+$('st1Close').onclick = () => $('st1Form').classList.add('hidden');
+function fillSelect(id, values, placeholder) {
+  const sel = $(id), cur = sel.value;
+  fill(sel, [el('option', { value: '' }, placeholder || 'Scegli…')].concat(values.map(v => el('option', { value: v }, v))));
+  sel.value = values.indexOf(cur) >= 0 ? cur : '';
+}
+function setStTitolo(t) {
+  ST_CAMPI.forEach(k => { $(ST_ID[k]).value = t ? (t[k] || '') : ''; });
+  // un valore che non è nella scheda Appoggio resta vuoto: va scelto dal menu
+  Object.keys(ST_LISTA).forEach(k => { if ($(ST_ID[k]).value !== (t ? t[k] : '')) $(ST_ID[k]).value = ''; });
+}
+function openStForm(src, duplica) {
+  if (!S.st1) return;
+  const L = S.st1.liste, tit = titoliSt1();
+  Object.keys(ST_LISTA).forEach(k => fillSelect(ST_ID[k], L[ST_LISTA[k]] || []));
+  fill($('stTipologie'), [...new Set(S.st1.transazioni.map(t => t.tipologia).filter(Boolean))].map(v => el('option', { value: v })));
+  fill($('stTitolo'), [el('option', { value: '' }, '+ Nuovo titolo (compila i campi)')].concat(tit.map(t => el('option', { value: t.isin }, t.nome + ' · ' + t.simbolo + ' (' + t.isin + ')'))));
+  const tipi = L.tipo && L.tipo.length ? L.tipo : ['Acquisto', 'Vendita'];
+  fill($('stTipo'), tipi.map(v => el('button', { type: 'button', 'data-v': v, class: /vendit/i.test(v) ? 'out' : 'in', onclick: () => { S.stTipo = v; renderStTipo(); checkSt(); } }, v)));
+  $('stTitolo').onchange = () => {
+    const t = tit.find(x => x.isin === $('stTitolo').value);
+    setStTitolo(t ? t.ultima : null);
+    checkSt();
+  };
+  if (src) {
+    setStTitolo(src);
+    $('stTitolo').value = src.isin;
+    S.stTipo = src.tipo || tipi[0];
+    $('stQta').value = src.qta ? String(src.qta).replace('.', ',') : '';
+    $('stPrezzo').value = src.prezzo ? String(src.prezzo).replace('.', ',') : '';
+    $('stComm').value = src.commissioni ? String(src.commissioni).replace('.', ',') : '';
+    $('st1FormTitle').textContent = duplica ? 'Duplica transazione' + (src.id !== null ? ' #' + src.id : '') + ': controlla e modifica' : 'Nuova transazione';
+  } else {
+    setStTitolo(null); $('stTitolo').value = '';
+    S.stTipo = tipi[0];
+    $('stQta').value = ''; $('stPrezzo').value = ''; $('stComm').value = '';
+    $('st1FormTitle').textContent = 'Nuova transazione';
+  }
+  $('stData').value = iso(new Date());
+  renderStTipo();
+  ['stIsin', 'stSimbolo', 'stNome', 'stTipologia', 'stQta', 'stPrezzo', 'stComm', 'stData'].forEach(id => { $(id).oninput = checkSt; });
+  ['stArea', 'stSettore', 'stMercato', 'stIntermedio', 'stValuta'].forEach(id => { $(id).onchange = checkSt; });
+  $('stMsg').textContent = '';
+  $('st1Form').classList.remove('hidden');
+  checkSt();
+  $('st1Form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function renderStTipo() {
+  document.querySelectorAll('#stTipo button').forEach(b => b.classList.toggle('on', b.dataset.v === S.stTipo));
+}
+function stPayload() {
+  const p = { tipo: S.stTipo, data: $('stData').value, qta: parseNum($('stQta').value), prezzo: parseNum($('stPrezzo').value) };
+  const c = $('stComm').value.trim();
+  p.commissioni = c === '' ? '' : parseNum(c);
+  ST_CAMPI.forEach(k => { p[k] = $(ST_ID[k]).value.trim(); });
+  p.isin = p.isin.toUpperCase();
+  return p;
+}
+function checkSt() {
+  const p = stPayload();
+  const manca = [];
+  if (!/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(p.isin)) manca.push('ISIN valido (12 caratteri)');
+  ['nome', 'simbolo', 'tipologia'].forEach(k => { if (!p[k]) manca.push(k); });
+  Object.keys(ST_LISTA).forEach(k => { if (!p[k]) manca.push(k === 'intermedio' ? 'intermediario' : k); });
+  if (!p.data) manca.push('data');
+  if (!(p.qta > 0)) manca.push('quantità');
+  if (!(p.prezzo > 0)) manca.push('prezzo');
+  if (p.commissioni !== '' && !(p.commissioni >= 0)) manca.push('commissioni valide');
+  $('stValore').textContent = p.qta > 0 && p.prezzo > 0
+    ? 'Valore: ' + fmtNum(p.qta) + ' × ' + fmtNum(p.prezzo) + ' = ' + eur(p.qta * p.prezzo) + (p.commissioni > 0 ? ' + commissioni ' + eur(p.commissioni) : '')
+    : '';
+  $('stMsg').textContent = manca.length ? 'Mancano: ' + manca.join(', ') + '.' : '';
+  const ok = !manca.length && !stBusy;
+  $('stSave').disabled = !ok; $('stSaveDup').disabled = !ok;
+  return manca.length ? null : p;
+}
+async function saveSt(duplica) {
+  const p = checkSt();
+  if (!p || stBusy) return;
+  stBusy = true; checkSt();
+  const btn = duplica ? $('stSaveDup') : $('stSave'), txt = btn.textContent;
+  btn.textContent = 'Salvataggio…';
+  try {
+    const r = await api('stockAdd', { righe: [p] });
+    S.st1.transazioni = r.transazioni; S.st1.ts = Date.now(); store.set('st1', S.st1);
+    S.st1Ui.nuovi = r.ids; S.st1Ui.isin = 'all'; S.st1Ui.q = '';
+    toast('Transazione' + (r.ids[0] ? ' #' + r.ids[0] : '') + ' salvata in ST01');
+    S.st2 = null; store.del('st2');
+    if (duplica) {
+      $('st1FormTitle').textContent = 'Duplica: cambia titolo, quantità o prezzo e salva';
+      $('stTitolo').focus();
+    } else $('st1Form').classList.add('hidden');
+    renderSt1();
+  } catch (e) {
+    toast('Errore: ' + e.message, true);
+  } finally { stBusy = false; btn.textContent = txt; checkSt(); }
+}
+$('stSave').onclick = () => saveSt(false);
+$('stSaveDup').onclick = () => saveSt(true);
+
+/* --- Prezzi e sync (ST02 / ST03) --- */
+S.st2 = store.get('st2', null);
+S.st2Ui = { filter: 'all' };
+let st2Loading = false;
+async function loadSt2(force, manual) {
+  if (S.st2) renderSt2(); else fill($('st2List'), [el('div', { class: 'skeleton' })]);
+  if (st2Loading || !force) return;
+  st2Loading = true; $('btnRefresh').classList.add('spin');
+  try {
+    const r = await api('stockPrezzi');
+    S.st2 = { titoli: r.titoli, ultimaSync: r.ultimaSync, oggi: r.oggi, ts: Date.now() };
+    store.set('st2', S.st2);
+    if (S.view === 'st2') renderSt2();
+    if (manual) toast('Prezzi aggiornati');
+  } catch (e) {
+    toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
+    if (!S.st2) fill($('st2List'), [el('div', { class: 'card note' }, 'Prezzi non disponibili: ' + e.message)]);
+  } finally { st2Loading = false; $('btnRefresh').classList.remove('spin'); }
+}
+function renderSt2() {
+  const P = S.st2, U = S.st2Ui;
+  if (!P) return;
+  const conLive = P.titoli.filter(t => t.prezzoLive !== null).length;
+  let valore = 0, stimato = false;
+  P.titoli.forEach(t => {
+    if (!(t.qta > 0)) return;
+    const px = t.prezzoLive !== null ? t.prezzoLive : t.syncPrezzo;
+    if (t.prezzoLive === null) stimato = true;
+    if (px !== null) valore += t.qta * px;
+  });
+  fill($('st2Kpis'), [
+    kpi('Titoli', String(P.titoli.length), P.titoli.filter(t => t.qta > 0).length + ' in portafoglio'),
+    kpi('Prezzi live', conLive + ' su ' + P.titoli.length, conLive < P.titoli.length ? (P.titoli.length - conLive) + ' non disponibili' : 'tutti disponibili'),
+    kpi('Ultima sync (ST03)', P.ultimaSync ? fmtD(P.ultimaSync) : '—', P.ultimaSync ? giorniFa(P.ultimaSync, P.oggi) : ''),
+    kpi('Valore portafoglio', eur0(valore), stimato ? 'prezzo live, o ultima sync dove manca' : 'a prezzi live')
+  ]);
+  document.querySelectorAll('#st2Filter button').forEach(b => {
+    b.classList.toggle('on', b.dataset.v === U.filter);
+    b.onclick = () => { U.filter = b.dataset.v; renderSt2(); };
+  });
+  const lista = P.titoli.filter(t => U.filter === 'all' || (U.filter === 'pos' ? t.qta > 0 : t.prezzoLive === null))
+    .sort((a, b) => (b.qta > 0) - (a.qta > 0) || a.nome.localeCompare(b.nome));
+  fill($('st2List'), lista.length ? lista.map(t => {
+    const varSync = t.prezzoLive !== null && t.syncPrezzo ? (t.prezzoLive - t.syncPrezzo) / t.syncPrezzo * 100 : null;
+    const varPrec = t.syncPrezzo !== null && t.syncPrecPrezzo ? (t.syncPrezzo - t.syncPrecPrezzo) / t.syncPrecPrezzo * 100 : null;
+    const px = t.prezzoLive !== null ? t.prezzoLive : t.syncPrezzo;
+    const pl = t.qta > 0 && t.prezzoMedio && px !== null ? (px - t.prezzoMedio) / t.prezzoMedio * 100 : null;
+    return el('div', { class: 'cc-card' },
+      el('div', { class: 'cc-top' }, el('b', null, t.nome || t.isin), t.tipologia ? el('span', { class: 'tag' }, t.tipologia) : null),
+      el('div', { class: 'cc-desc' }, [t.simbolo, t.isin, t.mercato].filter(Boolean).join(' · ')),
+      (t.area || t.settore) ? el('div', { class: 'cc-desc', style: 'margin-top:6px' }, t.area ? el('span', { class: 'tag' }, t.area) : null, t.settore ? el('span', { class: 'tag' }, t.settore) : null) : null,
+      el('div', { class: 'px' },
+        el('div', null, el('div', { class: 'k' }, 'Prezzo live (ST02)'),
+          el('div', { class: 'v' }, t.prezzoLive !== null ? fmtNum(t.prezzoLive) : 'Non disponibile'),
+          el('div', { class: 's' }, t.prezzoLive !== null ? (varSync !== null ? pct(varSync, 2) + ' dall\'ultima sync' : '') : (t.prezzoLiveRaw || ''))),
+        el('div', null, el('div', { class: 'k' }, 'Ultima sync (ST03)'),
+          el('div', { class: 'v' }, t.syncPrezzo !== null ? fmtNum(t.syncPrezzo) : '—'),
+          el('div', { class: 's' }, t.syncData ? fmtD(t.syncData) + ' · ' + giorniFa(t.syncData, P.oggi) + (varPrec !== null ? ' · ' + pct(varPrec, 2) + ' sulla precedente' : '') : 'Mai sincronizzato'))),
+      t.qta > 0 ? el('div', { class: 'cc-tip' }, 'In portafoglio: ', el('b', null, fmtNum(t.qta)),
+        px !== null ? ' · valore ' + eur(t.qta * px) : '', t.prezzoMedio ? ' · carico medio ' + fmtNum(t.prezzoMedio, 2) : '',
+        pl !== null ? ' (' + pct(pl, 1) + ')' : '') : null);
+  }) : [el('div', { class: 'card note' }, 'Nessun titolo in questa vista')]);
+  $('st2Src').textContent = 'Fonte: DB_Stock, ST02_Prezzi_Live (prezzi letti dal web dal foglio) e ST03_Storicizzazione_Prezzo; quantità e carico medio calcolati da ST01 · aggiornato ' +
+    new Date(P.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
 }
 
 /* ======================= Tema & avvio ======================= */
