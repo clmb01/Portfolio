@@ -200,8 +200,23 @@
     <section id="v-cat" class="view hidden">
       <div class="kpis" id="catKpis"></div>
       <div id="catIssues"></div>
+      <div class="card hidden" id="catAdd" style="margin-top:12px">
+        <div class="l">Nuova categoria <button class="link" id="catAddClose">Chiudi</button></div>
+        <div class="seg big" id="catAddTipo"><button data-v="figlio" class="on">Sottocategoria</button><button data-v="padre">Categoria padre</button></div>
+        <div id="catAddPadreBox" style="margin-top:12px">
+          <label class="cs" for="catAddPadre" style="display:block;margin:0 0 6px">Sotto la categoria padre</label>
+          <select id="catAddPadre" class="sel" style="width:100%"></select>
+        </div>
+        <label class="cs" for="catAddNome" style="display:block;margin:12px 0 6px">Nome</label>
+        <input id="catAddNome" class="f" autocomplete="off" maxlength="40" placeholder="Es. Palestra">
+        <p class="note" id="catAddMsg"></p>
+        <button id="catAddGo" class="btn" disabled>Aggiungi</button>
+      </div>
       <div class="card" style="margin-top:12px">
-        <input id="catSearch" class="f" placeholder="Cerca categoria o sottocategoria" autocomplete="off">
+        <div class="row" style="margin-bottom:10px">
+          <input id="catSearch" class="f" placeholder="Cerca categoria o sottocategoria" autocomplete="off">
+          <button id="catNew" class="btn" style="width:auto;flex:none;padding:12px 14px;font-size:14px">+ Nuova</button>
+        </div>
         <div class="filters" style="margin:10px 0 0">
           <div class="seg" id="catFilter"><button data-v="all" class="on">Tutte</button><button data-v="used">Usate</button><button data-v="unused">Mai usate</button></div>
           <div class="seg" id="catSort"><button data-v="nome" class="on">A–Z</button><button data-v="uso">Più usate</button></div>

@@ -981,6 +981,7 @@ function renderCategorie() {
   const gruppi = C.padri.map(p => ({ p, figli: C.figli.filter(f => f.idPadre === p.id) }));
   if (orfani.length) gruppi.push({ p: { id: null, nome: 'Senza categoria padre' }, figli: orfani });
   const totN = g => g.figli.reduce((t, f) => t + ((uso[f.nome.toLowerCase()] || {}).n || 0), 0);
+  renderCatAdd();
   const cards = gruppi.map(g => {
     const matchP = q && g.p.nome.toLowerCase().indexOf(q) >= 0;
     let figli = g.figli.filter(f => {
@@ -999,10 +1000,12 @@ function renderCategorie() {
       el('div', { class: 'cat-head', onclick: () => { U.closed[key] = !U.closed[key]; card.classList.toggle('closed'); } },
         el('span', { class: 't' }, hl(g.p.nome, q)),
         g.p.id !== null ? el('span', { class: 'id' }, 'ID ' + g.p.id) : null,
-        el('span', { class: 's' }, g.figli.length + (g.figli.length === 1 ? ' sottocat.' : ' sottocat.') + ' · ' + n + ' op.')),
+        el('span', { class: 's' }, g.figli.length + ' sottocat. · ' + n + ' op.'),
+        g.p.id !== null ? el('button', { class: 'cat-plus', title: 'Aggiungi sottocategoria a ' + g.p.nome, 'aria-label': 'Aggiungi sottocategoria a ' + g.p.nome,
+          onclick: e => { e.stopPropagation(); openCatAdd('figlio', g.p.id); } }, '+') : null),
       figli.length ? figli.map(f => {
         const u = uso[f.nome.toLowerCase()];
-        return el('div', { class: 'cat-f' + (u ? '' : ' unused') },
+        return el('div', { class: 'cat-f' + (u ? '' : ' unused') + (S.catUi.nuovo === 'f' + f.id ? ' new' : '') },
           el('div', { class: 'n' }, el('span', null, hl(f.nome, q)), el('span', { class: 'id' }, 'ID ' + f.id)),
           el('div', { class: 'u' }, u ? u.n + ' op.' : '—'),
           el('div', { class: 'd' }, u ? [u.uscite ? 'Uscite ' + eur0(u.uscite) : '', u.entrate ? 'Entrate ' + eur0(u.entrate) : '', 'ultima ' + fmtD(u.ultima)].filter(Boolean).join(' · ') : 'Mai usata'));
@@ -1011,8 +1014,90 @@ function renderCategorie() {
   }).filter(Boolean);
   if (U.sort === 'uso') cards.sort((a, b) => b.n - a.n); else cards.sort((a, b) => a.nome.localeCompare(b.nome));
   fill($('catList'), cards.length ? cards.map(c => c.card) : [el('div', { class: 'card note' }, 'Nessuna categoria corrisponde alla ricerca')]);
-  $('catSrc').textContent = 'Fonte: ' + C.fonte + ' · aggiornato ' + new Date(C.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '. Sola consultazione: per modificare le categorie usa il file DB_Dati (schede CAT_Padre e CAT_Figlio).';
+  $('catSrc').textContent = 'Fonte: ' + C.fonte + ' · aggiornato ' + new Date(C.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '. Le nuove categorie vengono scritte in DB_Dati (CAT_Padre, CAT_Figlio); per rinominarle o eliminarle usa il file.';
 }
+
+
+/* --- Nuova categoria / sottocategoria (scrive in DB_Dati) --- */
+S.catAdd = { tipo: 'figlio', idPadre: null };
+$('catNew').onclick = () => openCatAdd(S.catAdd.tipo, S.catAdd.idPadre);
+$('catAddClose').onclick = () => $('catAdd').classList.add('hidden');
+function openCatAdd(tipo, idPadre) {
+  S.catAdd.tipo = tipo;
+  if (idPadre !== undefined && idPadre !== null) S.catAdd.idPadre = idPadre;
+  $('catAdd').classList.remove('hidden');
+  $('catAddMsg').textContent = '';
+  renderCatAdd();
+  $('catAdd').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  setTimeout(() => $('catAddNome').focus(), 250);
+}
+function renderCatAdd() {
+  const C = S.cat, A = S.catAdd;
+  if (!C) return;
+  document.querySelectorAll('#catAddTipo button').forEach(b => {
+    b.classList.toggle('on', b.dataset.v === A.tipo);
+    b.onclick = () => { A.tipo = b.dataset.v; renderCatAdd(); };
+  });
+  $('catAddPadreBox').classList.toggle('hidden', A.tipo !== 'figlio');
+  const sel = $('catAddPadre');
+  const padri = C.padri.slice().sort((a, b) => a.nome.localeCompare(b.nome));
+  if (A.idPadre === null && padri.length) A.idPadre = padri[0].id;
+  fill(sel, padri.map(p => el('option', { value: p.id }, p.nome + ' (ID ' + p.id + ')')));
+  sel.value = A.idPadre;
+  sel.onchange = () => { A.idPadre = Number(sel.value); checkCatAdd(); };
+  $('catAddNome').placeholder = A.tipo === 'figlio' ? 'Es. Palestra' : 'Es. Salute';
+  $('catAddNome').oninput = checkCatAdd;
+  checkCatAdd();
+}
+function checkCatAdd() {
+  const C = S.cat, A = S.catAdd;
+  const nome = $('catAddNome').value.replace(/\s+/g, ' ').trim();
+  const low = nome.toLowerCase();
+  let msg = '', ok = nome.length >= 2 && nome.length <= 40;
+  if (A.tipo === 'figlio') {
+    const dup = C.figli.find(f => f.nome.toLowerCase() === low);
+    const p = C.padri.find(p => p.id === A.idPadre);
+    if (dup) { ok = false; const dp = C.padri.find(x => x.id === dup.idPadre); msg = 'Esiste già "' + dup.nome + '"' + (dp ? ' sotto ' + dp.nome : '') + '.'; }
+    else if (ok && p) msg = 'Verrà aggiunta "' + nome + '" sotto ' + p.nome + ' nella scheda CAT_Figlio di DB_Dati.';
+  } else {
+    if (C.padri.some(p => p.nome.toLowerCase() === low)) { ok = false; msg = 'Esiste già la categoria padre "' + nome + '".'; }
+    else if (ok) msg = 'Verrà aggiunta la categoria padre "' + nome + '" nella scheda CAT_Padre di DB_Dati. Poi potrai aggiungerle le sottocategorie.';
+  }
+  $('catAddMsg').textContent = msg;
+  $('catAddGo').disabled = !ok;
+  return ok ? nome : null;
+}
+$('catAddGo').onclick = async () => {
+  const nome = checkCatAdd();
+  if (!nome) return;
+  const A = S.catAdd, go = $('catAddGo');
+  go.disabled = true; go.textContent = 'Salvataggio…';
+  try {
+    const r = await api('addCategoria', { tipo: A.tipo, nome, idPadre: A.idPadre });
+    if (r.tipo === 'padre') {
+      S.cat.padri.push({ id: r.id, nome: r.nome });
+      S.catAdd = { tipo: 'figlio', idPadre: r.id };
+      toast('Categoria padre "' + r.nome + '" creata (ID ' + r.id + '): ora aggiungi le sottocategorie');
+    } else {
+      S.cat.figli.push({ id: r.id, idPadre: r.idPadre, nome: r.nome });
+      S.catUi.nuovo = 'f' + r.id;
+      toast('Sottocategoria "' + r.nome + '" aggiunta a ' + r.padre + ' (ID ' + r.id + ')');
+      // subito disponibile anche in Inserisci e Importa
+      if (S.cfg) {
+        let c = S.cfg.categorie.find(x => x.padre === r.padre);
+        if (!c) { c = { padre: r.padre, figli: [], n: 0 }; S.cfg.categorie.push(c); }
+        if (c.figli.indexOf(r.nome) < 0) c.figli.push(r.nome);
+        store.set('init', S.cfg); padreOf[r.nome] = r.padre; renderCats();
+      }
+    }
+    S.cat.ts = Date.now(); store.set('cat', S.cat);
+    $('catAddNome').value = '';
+    S.catUi.closed = {};
+    renderCategorie();
+  } catch (e) {
+    toast('Errore: ' + e.message, true);
+  } finally { go.textContent = 'Aggiungi'; checkCatAdd(); }
+};
 
 /* ======================= Tema & avvio ======================= */
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); });
