@@ -897,7 +897,7 @@ $('impGo').onclick = async () => {
   try {
     const res = await api('importCommit', {
       conto: I.conto.nome, file: I.file,
-      righe: sel.map(r => ({ data: r.data, importo: r.importo, descrizione: r.desc, figlio: r.figlio, extra: '', hash: r.hash, chiave: r.solo ? '' : r.chiave }))
+      righe: sel.map(r => ({ data: r.data, importo: r.importo, descrizione: r.desc, figlio: r.figlio, extra: 'Importato da file', hash: r.hash, chiave: r.solo ? '' : r.chiave }))
     });
     S.cfg.recent = res.recent; store.set('init', S.cfg); renderRecent();
     S.imp = null; store.del('impDraft');
