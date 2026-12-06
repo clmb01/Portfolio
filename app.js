@@ -117,7 +117,7 @@ $('cfgSave').onclick = async () => {
   } finally { $('cfgSave').disabled = false; }
 };
 $('btnSettings').onclick = () => showSetup(true);
-$('btnRefresh').onclick = () => refreshAll(true);
+$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else refreshAll(true); };
 
 function boot() {
   if (!store.get('cfg', null)) { showSetup(false); return; }
@@ -150,14 +150,15 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', pat: 'Patrimonio' };
+const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(v) {
   S.view = v;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  ['ins', 'and', 'cmp', 'imp', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+  ['ins', 'and', 'cmp', 'imp', 'cat', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
+  else if (v === 'cat') loadCategorie(false);
   else if (v !== 'ins') renderStatsViews();
   window.scrollTo(0, 0);
 }
@@ -904,6 +905,114 @@ $('impGo').onclick = async () => {
     renderImpBar();
   }
 };
+
+
+/* ======================= CATEGORIE ======================= */
+// Sola consultazione: CA01 (padri), CA02 (figli), associazioni e utilizzo nelle operazioni.
+S.cat = store.get('cat', null);
+S.catUi = { q: '', filter: 'all', sort: 'nome', closed: {} };
+let catLoading = false;
+async function loadCategorie(force) {
+  if (S.cat) renderCategorie();
+  else fill($('catList'), [el('div', { class: 'skeleton' })]);
+  if (catLoading || (!force && S.cat && Date.now() - (S.cat.ts || 0) < 5 * 60e3)) return;
+  catLoading = true;
+  $('btnRefresh').classList.add('spin');
+  try {
+    const r = await api('categorie');
+    S.cat = { padri: r.padri, figli: r.figli, uso: r.uso, fonte: r.fonte, ts: Date.now() };
+    store.set('cat', S.cat);
+    if (S.view === 'cat') renderCategorie();
+    if (force) toast('Categorie aggiornate');
+  } catch (e) {
+    toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
+    if (!S.cat) fill($('catList'), [el('div', { class: 'card note' }, 'Categorie non disponibili: ' + e.message)]);
+  } finally { catLoading = false; $('btnRefresh').classList.remove('spin'); }
+}
+function hl(text, q) {
+  if (!q) return text;
+  const i = text.toLowerCase().indexOf(q);
+  if (i < 0) return text;
+  return el('span', null, text.slice(0, i), el('mark', null, text.slice(i, i + q.length)), text.slice(i + q.length));
+}
+function renderCategorie() {
+  const C = S.cat, U = S.catUi;
+  if (!C) return;
+  const uso = {};
+  C.uso.forEach(u => { uso[u.figlio.toLowerCase()] = u; });
+  const padreById = {};
+  C.padri.forEach(p => { padreById[p.id] = p; });
+  const nomiFigli = new Set(C.figli.map(f => f.nome.toLowerCase()));
+  const orfani = C.figli.filter(f => !padreById[f.idPadre]);
+  const mancanti = C.uso.filter(u => u.figlio && !nomiFigli.has(u.figlio.toLowerCase()));
+  const doppi = C.figli.map(f => f.nome.toLowerCase()).filter((n, i, a) => a.indexOf(n) !== i);
+  const maiUsate = C.figli.filter(f => !uso[f.nome.toLowerCase()]).length;
+  const problemi = orfani.length + mancanti.length + doppi.length;
+
+  fill($('catKpis'), [
+    kpi('Categorie padre', String(C.padri.length), 'CA01'),
+    kpi('Sottocategorie', String(C.figli.length), 'CA02'),
+    kpi('Mai usate', String(maiUsate), 'nessuna operazione'),
+    kpi('Da controllare', String(problemi), problemi ? 'vedi sotto' : 'tutto in ordine')
+  ]);
+
+  const issues = [];
+  if (orfani.length) issues.push(el('li', null, 'Sottocategorie con categoria padre inesistente: ',
+    orfani.map(f => f.nome + ' (ID padre ' + (f.idPadre === null ? 'vuoto' : f.idPadre) + ')').join(', ')));
+  if (mancanti.length) issues.push(el('li', null, 'Usate nelle operazioni ma assenti da CA02: ',
+    mancanti.map(u => u.figlio + ' (' + u.n + ' op.)').join(', ')));
+  if (doppi.length) issues.push(el('li', null, 'Sottocategorie con lo stesso nome: ', [...new Set(doppi)].join(', ')));
+  fill($('catIssues'), issues.length ? [el('div', { class: 'card issue', style: 'margin-top:12px' },
+    el('p', { class: 'ct' }, 'Da controllare'), el('ul', null, issues))] : []);
+
+  document.querySelectorAll('#catFilter button').forEach(b => {
+    b.classList.toggle('on', b.dataset.v === U.filter);
+    b.onclick = () => { U.filter = b.dataset.v; renderCategorie(); };
+  });
+  document.querySelectorAll('#catSort button').forEach(b => {
+    b.classList.toggle('on', b.dataset.v === U.sort);
+    b.onclick = () => { U.sort = b.dataset.v; renderCategorie(); };
+  });
+  const search = $('catSearch');
+  if (search.value !== U.q) search.value = U.q;
+  search.oninput = () => { U.q = search.value; renderCategorie(); };
+  const q = U.q.trim().toLowerCase();
+
+  const gruppi = C.padri.map(p => ({ p, figli: C.figli.filter(f => f.idPadre === p.id) }));
+  if (orfani.length) gruppi.push({ p: { id: null, nome: 'Senza categoria padre' }, figli: orfani });
+  const totN = g => g.figli.reduce((t, f) => t + ((uso[f.nome.toLowerCase()] || {}).n || 0), 0);
+  const cards = gruppi.map(g => {
+    const matchP = q && g.p.nome.toLowerCase().indexOf(q) >= 0;
+    let figli = g.figli.filter(f => {
+      const u = uso[f.nome.toLowerCase()];
+      if (U.filter === 'used' && !u) return false;
+      if (U.filter === 'unused' && u) return false;
+      return !q || matchP || f.nome.toLowerCase().indexOf(q) >= 0;
+    });
+    if (!figli.length && !(matchP && U.filter === 'all' && !g.figli.length) && !(U.filter === 'all' && !q && !g.figli.length)) return null;
+    figli = figli.sort((a, b) => U.sort === 'uso'
+      ? ((uso[b.nome.toLowerCase()] || {}).n || 0) - ((uso[a.nome.toLowerCase()] || {}).n || 0)
+      : a.nome.localeCompare(b.nome));
+    const n = totN(g);
+    const key = String(g.p.id);
+    const card = el('div', { class: 'cat-card' + (U.closed[key] && !q ? ' closed' : '') },
+      el('div', { class: 'cat-head', onclick: () => { U.closed[key] = !U.closed[key]; card.classList.toggle('closed'); } },
+        el('span', { class: 't' }, hl(g.p.nome, q)),
+        g.p.id !== null ? el('span', { class: 'id' }, 'ID ' + g.p.id) : null,
+        el('span', { class: 's' }, g.figli.length + (g.figli.length === 1 ? ' sottocat.' : ' sottocat.') + ' · ' + n + ' op.')),
+      figli.length ? figli.map(f => {
+        const u = uso[f.nome.toLowerCase()];
+        return el('div', { class: 'cat-f' + (u ? '' : ' unused') },
+          el('div', { class: 'n' }, el('span', null, hl(f.nome, q)), el('span', { class: 'id' }, 'ID ' + f.id)),
+          el('div', { class: 'u' }, u ? u.n + ' op.' : '—'),
+          el('div', { class: 'd' }, u ? [u.uscite ? 'Uscite ' + eur0(u.uscite) : '', u.entrate ? 'Entrate ' + eur0(u.entrate) : '', 'ultima ' + fmtD(u.ultima)].filter(Boolean).join(' · ') : 'Mai usata'));
+      }) : [el('div', { class: 'cat-f' }, el('div', { class: 'd' }, 'Nessuna sottocategoria'))]);
+    return { card, n, nome: g.p.nome };
+  }).filter(Boolean);
+  if (U.sort === 'uso') cards.sort((a, b) => b.n - a.n); else cards.sort((a, b) => a.nome.localeCompare(b.nome));
+  fill($('catList'), cards.length ? cards.map(c => c.card) : [el('div', { class: 'card note' }, 'Nessuna categoria corrisponde alla ricerca')]);
+  $('catSrc').textContent = 'Fonte: ' + C.fonte + ' · aggiornato ' + new Date(C.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '. Sola consultazione: per modificare le categorie usa il file DB_Dati (schede CAT_Padre e CAT_Figlio).';
+}
 
 /* ======================= Tema & avvio ======================= */
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); });
