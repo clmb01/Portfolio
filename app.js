@@ -1,0 +1,652 @@
+/* Finanze – app/sito. Dati: Apps Script (foglio DB_Operazioni + BigQuery). */
+'use strict';
+
+/* ======================= Utilità ======================= */
+const $ = id => document.getElementById(id);
+const MESI = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
+const MESI_LUNGHI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+const store = {
+  get(k, def) { try { const v = localStorage.getItem('fin_' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
+  set(k, v) { try { localStorage.setItem('fin_' + k, JSON.stringify(v)); } catch (e) {} },
+  del(k) { try { localStorage.removeItem('fin_' + k); } catch (e) {} }
+};
+const fmtEur = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+const fmtEur0 = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+const eur = n => fmtEur.format(n || 0);
+const eur0 = n => fmtEur0.format(Math.round(n || 0));
+const eurShort = n => {
+  const a = Math.abs(n);
+  if (a >= 1e6) return (n / 1e6).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' M€';
+  if (a >= 1e3) return (n / 1e3).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + ' k€';
+  return Math.round(n) + ' €';
+};
+const pct = (n, d = 0) => (n > 0 ? '+' : '') + n.toLocaleString('it-IT', { maximumFractionDigits: d, minimumFractionDigits: d }) + '%';
+const signed = n => (n > 0 ? '+' : n < 0 ? '−' : '') + fmtEur0.format(Math.abs(Math.round(n)));
+function iso(d) { const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
+function parseAmount(s) {
+  s = String(s).replace(/[\s€+-]/g, '');
+  if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+  if (!s) return NaN;
+  const n = Number(s);
+  return isFinite(n) ? Math.round(Math.abs(n) * 100) / 100 : NaN;
+}
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.style.cssText = attrs[k];
+    else if (k.startsWith('on')) e[k] = attrs[k];
+    else if (attrs[k] !== undefined && attrs[k] !== null) e.setAttribute(k, attrs[k]);
+  }
+  kids.flat().forEach(c => { if (c !== null && c !== undefined && c !== false) e.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c); });
+  return e;
+}
+function fill(node, kids) { node.replaceChildren(...kids.filter(Boolean)); }
+function chip(text, on, onclick, cls) { return el('button', { type: 'button', class: 'chip' + (cls ? ' ' + cls : '') + (on ? ' on' : ''), onclick }, text); }
+function toast(msg, err) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.className = 'toast' + (err ? ' err' : ''); }, err ? 5000 : 2600);
+}
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+/* ======================= API ======================= */
+class NetError extends Error {}
+async function api(action, extra) {
+  const s = store.get('cfg', null);
+  if (!s) throw new Error('App non collegata');
+  let res;
+  try {
+    res = await fetch(s.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ key: s.key, action }, extra || {}))
+    });
+  } catch (e) { throw new NetError('Nessuna connessione'); }
+  if (!res.ok) throw new Error('Errore server (' + res.status + ')');
+  let j;
+  try { j = await res.json(); } catch (e) { throw new Error('Risposta non valida: controlla l\'URL e che l\'App web sia pubblicata con accesso "Chiunque"'); }
+  if (!j.ok) throw new Error(j.error || 'Errore');
+  return j;
+}
+
+/* ======================= Stato ======================= */
+const S = {
+  cfg: store.get('init', null),       // conti, categorie, frequenti, suggestions, recent
+  stats: store.get('stats', null),    // aggregati, patrimonio, fonte, avvisi
+  view: 'ins',
+  form: { sign: -1, signTouched: false, conto: null, cat: null, padre: null, busy: false },
+  excl: store.get('excl', ['Investimenti', 'FIX']),
+  andPeriod: store.get('andPeriod', 'last12'),
+  andCat: null,
+  cmp: store.get('cmp', null),
+  cmpType: 'uscite', cmpLevel: 'padre',
+  patRange: 0,
+  charts: {}
+};
+let padreOf = {};
+
+/* ======================= Avvio & setup ======================= */
+function showSetup(editing) {
+  $('app').classList.add('hidden');
+  $('setup').classList.remove('hidden');
+  const c = store.get('cfg', null);
+  $('cfgUrl').value = c ? c.url : '';
+  $('cfgKey').value = c ? c.key : '';
+  $('cfgCancel').classList.toggle('hidden', !editing);
+  $('cfgMsg').textContent = editing ? 'Puoi cambiare indirizzo o chiave. Per scollegare questo dispositivo, svuota i campi e premi Collega.' : '';
+}
+$('cfgCancel').onclick = () => { $('setup').classList.add('hidden'); $('app').classList.remove('hidden'); };
+$('cfgSave').onclick = async () => {
+  const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
+  if (!url && !key) { ['cfg', 'init', 'stats', 'queue'].forEach(store.del); location.reload(); return; }
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) { $('cfgMsg').textContent = 'L\'URL deve essere quello dell\'App web e finire con /exec.'; return; }
+  $('cfgSave').disabled = true; $('cfgMsg').textContent = 'Verifica in corso…';
+  const prev = store.get('cfg', null);
+  store.set('cfg', { url, key });
+  try {
+    await api('ping');
+    $('setup').classList.add('hidden');
+    $('app').classList.remove('hidden');
+    start();
+  } catch (e) {
+    if (prev) store.set('cfg', prev); else store.del('cfg');
+    $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
+  } finally { $('cfgSave').disabled = false; }
+};
+$('btnSettings').onclick = () => showSetup(true);
+$('btnRefresh').onclick = () => refreshAll(true);
+
+function boot() {
+  if (!store.get('cfg', null)) { showSetup(false); return; }
+  $('app').classList.remove('hidden');
+  start();
+}
+function start() {
+  if (S.cfg) applyCfg();
+  if (S.stats) renderStatsViews();
+  refreshAll(false);
+  flushQueue();
+}
+async function refreshAll(manual) {
+  const b = $('btnRefresh');
+  b.classList.add('spin');
+  try {
+    const init = await api('init');
+    S.cfg = { conti: init.conti, categorie: init.categorie, frequenti: init.frequenti, suggestions: init.suggestions, recent: init.recent };
+    store.set('init', S.cfg);
+    applyCfg();
+    const st = await api('stats');
+    S.stats = { aggregati: st.aggregati, patrimonio: st.patrimonio, fonte: st.fonte, avvisi: st.avvisi || [], ts: Date.now() };
+    store.set('stats', S.stats);
+    renderStatsViews();
+    if (manual) toast('Dati aggiornati');
+  } catch (e) {
+    if (e instanceof NetError) toast(S.cfg ? 'Sei offline: mostro gli ultimi dati salvati' : 'Nessuna connessione', !S.cfg);
+    else toast('Errore: ' + e.message, true);
+  } finally { b.classList.remove('spin'); }
+}
+
+/* ======================= Navigazione ======================= */
+const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', pat: 'Patrimonio' };
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
+function go(v) {
+  S.view = v;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  ['ins', 'and', 'cmp', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+  $('title').textContent = TITLES[v];
+  if (v !== 'ins') renderStatsViews();
+  window.scrollTo(0, 0);
+}
+
+/* ======================= INSERISCI ======================= */
+const INCOME = /( IN$|^Stipendio$|^Mensilità Extra$|^Dividenti$)/i;
+function applyCfg() {
+  padreOf = {};
+  S.cfg.categorie.forEach(c => c.figli.forEach(f => { padreOf[f] = c.padre; }));
+  const F = S.form;
+  if (!F.conto || S.cfg.conti.indexOf(F.conto) < 0) F.conto = store.get('conto', null);
+  if (S.cfg.conti.indexOf(F.conto) < 0) F.conto = S.cfg.conti[0];
+  renderConti(); renderCats(); renderRecent(); validate();
+}
+function setSign(s, manual) {
+  S.form.sign = s;
+  if (manual) S.form.signTouched = true;
+  $('sOut').classList.toggle('on', s < 0);
+  $('sIn').classList.toggle('on', s > 0);
+}
+$('sOut').onclick = () => setSign(-1, true);
+$('sIn').onclick = () => setSign(1, true);
+
+function setCategory(name) {
+  if (!padreOf[name]) return;
+  S.form.cat = name; S.form.padre = padreOf[name];
+  if (!S.form.signTouched) setSign(INCOME.test(name) ? 1 : -1, false);
+  renderCats(); validate();
+}
+function renderCats() {
+  const F = S.form;
+  $('catSel').textContent = F.cat ? F.padre + ' › ' + F.cat : '';
+  fill($('freq'), S.cfg.frequenti.map(f => chip(f, f === F.cat, () => setCategory(f))));
+  fill($('padri'), S.cfg.categorie.map(c => chip(c.padre, c.padre === F.padre, () => { F.padre = c.padre; renderCats(); }, 'sm')));
+  const p = S.cfg.categorie.find(c => c.padre === F.padre);
+  fill($('figli'), p ? p.figli.map(f => chip(f, f === F.cat, () => setCategory(f))) : []);
+}
+function setConto(c) { if (S.cfg.conti.indexOf(c) < 0) return; S.form.conto = c; renderConti(); validate(); }
+function renderConti() { fill($('conti'), S.cfg.conti.map(c => chip(c, c === S.form.conto, () => setConto(c)))); }
+
+function setDate(offset) { const d = new Date(); d.setDate(d.getDate() + offset); $('date').value = iso(d); renderDateChips(); }
+function renderDateChips() {
+  const t = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
+  $('dToday').classList.toggle('on', $('date').value === iso(t));
+  $('dYest').classList.toggle('on', $('date').value === iso(y));
+  validate();
+}
+$('dToday').onclick = () => setDate(0);
+$('dYest').onclick = () => setDate(-1);
+$('date').onchange = renderDateChips;
+$('amount').oninput = validate;
+
+$('desc').oninput = () => {
+  const q = $('desc').value.trim().toLowerCase(), box = $('sugg');
+  if (q.length < 2 || !S.cfg) { box.classList.add('hidden'); return; }
+  const hits = S.cfg.suggestions.filter(s => s.d.toLowerCase().indexOf(q) >= 0).slice(0, 6);
+  if (!hits.length) { box.classList.add('hidden'); return; }
+  fill(box, hits.map(h => el('button', { type: 'button', onmousedown: e => e.preventDefault(), onclick: () => pickSugg(h) },
+    h.d, el('small', null, [h.g, h.c].filter(Boolean).join(' · ')))));
+  box.classList.remove('hidden');
+};
+$('desc').onblur = () => setTimeout(() => $('sugg').classList.add('hidden'), 150);
+function pickSugg(h) {
+  $('desc').value = h.d;
+  $('sugg').classList.add('hidden');
+  if (h.g) setCategory(h.g);
+  if (h.c) setConto(h.c);
+  if (!S.form.signTouched && h.s) setSign(h.s, false);
+  validate();
+}
+function validate() {
+  const F = S.form;
+  const ok = !!(S.cfg && parseAmount($('amount').value) > 0 && F.cat && F.conto && $('date').value && !F.busy);
+  $('save').disabled = !ok;
+  return ok;
+}
+$('save').onclick = async () => {
+  if (!validate()) return;
+  const F = S.form;
+  const payload = {
+    data: $('date').value, conto: F.conto, importo: F.sign * parseAmount($('amount').value),
+    categoria: F.cat, descrizione: $('desc').value.trim(), extra: $('extra').value.trim()
+  };
+  F.busy = true; $('save').textContent = 'Salvataggio…'; validate();
+  try {
+    const r = await api('add', { data: payload });
+    toast('Salvata #' + r.id + ' · ' + eur(payload.importo));
+    S.cfg.recent = r.recent;
+    afterSave(payload);
+    S.stats = null; store.del('stats'); loadStatsSoon();
+  } catch (e) {
+    if (e instanceof NetError) {
+      const q = store.get('queue', []); q.push(payload); store.set('queue', q);
+      toast('Sei offline: salvata sul telefono, la invio appena torna la rete');
+      afterSave(payload); renderPending();
+    } else toast('Errore: ' + e.message, true);
+  } finally {
+    F.busy = false; $('save').textContent = 'Salva operazione'; validate();
+  }
+};
+function afterSave(p) {
+  store.set('conto', p.conto);
+  if (p.descrizione && !S.cfg.suggestions.some(s => s.d.toLowerCase() === p.descrizione.toLowerCase())) {
+    S.cfg.suggestions.unshift({ d: p.descrizione, c: p.conto, g: p.categoria, s: Math.sign(p.importo) });
+  }
+  store.set('init', S.cfg);
+  renderRecent();
+  $('amount').value = ''; $('desc').value = ''; $('extra').value = '';
+  S.form.cat = null; S.form.padre = null; S.form.signTouched = false;
+  setSign(-1, false); renderCats(); validate();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+let statsTimer;
+function loadStatsSoon() {
+  clearTimeout(statsTimer);
+  statsTimer = setTimeout(async () => {
+    try {
+      const st = await api('stats');
+      S.stats = { aggregati: st.aggregati, patrimonio: st.patrimonio, fonte: st.fonte, avvisi: st.avvisi || [], ts: Date.now() };
+      store.set('stats', S.stats);
+      if (S.view !== 'ins') renderStatsViews();
+    } catch (e) { /* riprova al prossimo aggiornamento */ }
+  }, 1500);
+}
+
+/* coda offline */
+function renderPending() {
+  const q = store.get('queue', []), p = $('pending');
+  p.classList.toggle('hidden', !q.length);
+  if (q.length) fill(p, [el('span', null, q.length + (q.length === 1 ? ' operazione in attesa di invio' : ' operazioni in attesa di invio')),
+    el('button', { class: 'link', onclick: flushQueue }, 'Invia ora')]);
+}
+let flushing = false;
+async function flushQueue() {
+  renderPending();
+  if (flushing) return;
+  let q = store.get('queue', []);
+  if (!q.length) return;
+  flushing = true;
+  let sent = 0;
+  try {
+    while (q.length) {
+      const r = await api('add', { data: q[0] });
+      q.shift(); store.set('queue', q); sent++;
+      if (S.cfg) { S.cfg.recent = r.recent; renderRecent(); }
+    }
+  } catch (e) {
+    if (!(e instanceof NetError)) toast('Invio in coda non riuscito: ' + e.message, true);
+  } finally {
+    flushing = false; renderPending();
+    if (sent) { toast(sent === 1 ? 'Operazione in attesa inviata' : sent + ' operazioni in attesa inviate'); loadStatsSoon(); }
+  }
+}
+window.addEventListener('online', flushQueue);
+
+function renderRecent() {
+  const box = $('recent');
+  if (!S.cfg || !S.cfg.recent.length) { fill(box, [el('div', { class: 'note' }, 'Nessuna operazione')]); return; }
+  fill(box, S.cfg.recent.map(r => {
+    const del = el('button', { class: 'del' }, 'Elimina');
+    del.onclick = () => askDelete(del, r);
+    return el('div', { class: 'item' },
+      el('span', { class: 'dot', style: 'background:' + (r.importo < 0 ? 'var(--s2)' : 'var(--s1)') }),
+      el('div', { class: 'm' }, el('div', { class: 'd' }, r.desc || r.cat), el('div', { class: 's' }, r.data + ' · ' + r.cat + ' · ' + r.conto)),
+      el('div', { class: 'a' }, eur(r.importo)), del);
+  }));
+}
+async function askDelete(btn, r) {
+  if (!btn.classList.contains('confirm')) {
+    btn.classList.add('confirm'); btn.textContent = 'Conferma';
+    setTimeout(() => { if (btn.isConnected) { btn.classList.remove('confirm'); btn.textContent = 'Elimina'; } }, 3000);
+    return;
+  }
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    const res = await api('delete', { row: r.row, id: r.id });
+    S.cfg.recent = res.recent; store.set('init', S.cfg); renderRecent();
+    toast('Eliminata #' + r.id); loadStatsSoon();
+  } catch (e) { toast('Errore: ' + e.message, true); renderRecent(); }
+}
+
+/* ======================= DATI STATISTICHE ======================= */
+// aggregati: [anno, mese, padre, figlio, entrate, uscite, n]
+function aggRows() { return (S.stats && S.stats.aggregati) || []; }
+function padriInDati() {
+  const set = new Set(aggRows().map(r => r[2]));
+  if (S.cfg) S.cfg.categorie.forEach(c => set.add(c.padre));
+  return [...set].sort((a, b) => a.localeCompare(b));
+}
+function filtered() { const ex = new Set(S.excl); return aggRows().filter(r => !ex.has(r[2])); }
+function lastMonth() {
+  let best = null;
+  aggRows().forEach(r => { const k = r[0] * 12 + r[1] - 1; if (r[5] + r[4] > 0 && (best === null || k > best)) best = k; });
+  const now = new Date();
+  if (best === null) best = now.getFullYear() * 12 + now.getMonth();
+  return { y: Math.floor(best / 12), m: (best % 12) + 1 };
+}
+function years() { return [...new Set(aggRows().map(r => r[0]))].filter(Boolean).sort((a, b) => b - a); }
+const mk = (y, m) => y * 12 + m - 1;
+
+/* ======================= Grafici (Chart.js) ======================= */
+const crosshair = {
+  id: 'crosshair',
+  afterDatasetsDraw(chart) {
+    const a = chart.tooltip && chart.tooltip.getActiveElements();
+    if (!a || !a.length || chart.config.type !== 'line') return;
+    const x = a[0].element.x, { top, bottom } = chart.chartArea, ctx = chart.ctx;
+    ctx.save(); ctx.strokeStyle = css('--muted'); ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke(); ctx.restore();
+  }
+};
+function chartDefaults() {
+  if (!window.Chart) return;
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.font.size = 12;
+  Chart.defaults.color = css('--muted');
+  Chart.defaults.borderColor = css('--grid');
+  Chart.defaults.maintainAspectRatio = false;
+  Chart.defaults.animation.duration = 350;
+  Chart.defaults.plugins.legend.display = false;
+  const tt = Chart.defaults.plugins.tooltip;
+  tt.backgroundColor = css('--card'); tt.titleColor = css('--text'); tt.bodyColor = css('--text'); tt.footerColor = css('--muted');
+  tt.borderColor = css('--line'); tt.borderWidth = 1; tt.padding = 10; tt.cornerRadius = 10; tt.boxPadding = 4; tt.usePointStyle = true;
+  tt.titleFont = { weight: '600' }; tt.footerFont = { weight: '500' };
+}
+function makeChart(id, config) {
+  if (!window.Chart) return;
+  if (S.charts[id]) S.charts[id].destroy();
+  config.plugins = (config.plugins || []).concat(crosshair);
+  S.charts[id] = new Chart($(id), config);
+}
+function yEuro(extra) {
+  return Object.assign({ grid: { color: css('--grid'), drawTicks: false }, border: { display: false },
+    ticks: { padding: 8, maxTicksLimit: 6, callback: v => eurShort(v) } }, extra || {});
+}
+const xCat = () => ({ grid: { display: false }, border: { color: css('--line') }, ticks: { maxRotation: 0, autoSkipPadding: 12 } });
+const ttEur = { callbacks: { label: c => ' ' + c.dataset.label + ': ' + eur(c.parsed.y) } };
+
+function renderStatsViews() {
+  if (!S.stats) {
+    ['andKpis', 'cmpKpis', 'patKpis'].forEach(k => fill($(k), [el('div', { class: 'kpi span2', style: 'grid-column:1/-1' }, el('div', { class: 'k' }, 'Caricamento dati…'))]));
+    return;
+  }
+  chartDefaults();
+  if (S.view === 'and') renderAndamento();
+  if (S.view === 'cmp') renderConfronto();
+  if (S.view === 'pat') renderPatrimonio();
+}
+function warnBox(target, keys) {
+  const av = (S.stats.avvisi || []).filter(a => keys.some(k => a.indexOf(k) === 0));
+  fill($(target), av.length ? [el('div', { class: 'warn', style: 'margin-bottom:12px' }, av.join(' '))] : []);
+}
+function kpi(label, value, sub, swatch) {
+  return el('div', { class: 'kpi' },
+    el('div', { class: 'k' }, swatch ? el('span', { class: 'sw', style: 'background:' + swatch }) : null, label),
+    el('div', { class: 'v' }, value), sub ? el('div', { class: 'dlt' }, sub) : null);
+}
+
+/* ======================= ANDAMENTO ======================= */
+function periodMonths(p) {
+  const lm = lastMonth();
+  if (p === 'last12') { const e = mk(lm.y, lm.m); return Array.from({ length: 12 }, (_, i) => e - 11 + i); }
+  if (p === 'all') {
+    const ks = aggRows().map(r => mk(r[0], r[1]));
+    if (!ks.length) return [];
+    const a = Math.min(...ks), b = Math.max(...ks);
+    return Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  }
+  const y = Number(p);
+  return Array.from({ length: 12 }, (_, i) => mk(y, i + 1));
+}
+function renderAndamento() {
+  warnBox('andWarn', ['Entrate/uscite']);
+  // filtro periodo
+  const sel = $('andYear');
+  const opts = [['last12', 'Ultimi 12 mesi']].concat(years().map(y => [String(y), String(y)]), [['all', 'Tutto']]);
+  if (!opts.some(o => o[0] === S.andPeriod)) S.andPeriod = 'last12';
+  fill(sel, opts.map(o => el('option', { value: o[0] }, o[1])));
+  sel.value = S.andPeriod;
+  sel.onchange = () => { S.andPeriod = sel.value; store.set('andPeriod', S.andPeriod); S.andCat = null; renderAndamento(); };
+  renderExcl('andExclBtn', 'andExcl', 'andExclChips', renderAndamento);
+
+  const months = periodMonths(S.andPeriod), set = new Set(months);
+  const rows = filtered().filter(r => set.has(mk(r[0], r[1])));
+  const byM = {}; months.forEach(k => { byM[k] = { e: 0, u: 0 }; });
+  rows.forEach(r => { const o = byM[mk(r[0], r[1])]; o.e += r[4]; o.u += r[5]; });
+  const totE = rows.reduce((t, r) => t + r[4], 0), totU = rows.reduce((t, r) => t + r[5], 0), ris = totE - totU;
+  const conDati = months.filter(k => byM[k].e || byM[k].u).length || 1;
+  fill($('andKpis'), [
+    kpi('Entrate', eur0(totE), 'Media ' + eur0(totE / conDati) + '/mese', 'var(--s1)'),
+    kpi('Uscite', eur0(totU), 'Media ' + eur0(totU / conDati) + '/mese', 'var(--s2)'),
+    kpi('Risparmio', eur0(ris), 'Media ' + eur0(ris / conDati) + '/mese'),
+    kpi('Tasso di risparmio', totE ? pct(ris / totE * 100, 1).replace('+', '') : '—', 'Quota delle entrate messa da parte')
+  ]);
+
+  const isYear = /^\d{4}$/.test(S.andPeriod);
+  const labels = months.map(k => isYear ? MESI[k % 12] : MESI[k % 12] + ' ' + String(Math.floor(k / 12)).slice(2));
+  $('andSub1').textContent = isYear ? 'Per mese, ' + S.andPeriod : 'Per mese';
+  const sE = months.map(k => Math.round(byM[k].e * 100) / 100), sU = months.map(k => Math.round(byM[k].u * 100) / 100);
+  makeChart('chFlows', {
+    type: 'bar',
+    data: { labels, datasets: [
+      { label: 'Entrate', data: sE, backgroundColor: css('--s1'), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .72, barPercentage: .88 },
+      { label: 'Uscite', data: sU, backgroundColor: css('--s2'), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .72, barPercentage: .88 }
+    ] },
+    options: { interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: yEuro({ beginAtZero: true }) },
+      plugins: { tooltip: { callbacks: { label: ttEur.callbacks.label, footer: it => 'Risparmio: ' + eur(it[0].parsed.y - (it[1] ? it[1].parsed.y : 0)) } } } }
+  });
+  const sR = months.map((k, i) => Math.round((sE[i] - sU[i]) * 100) / 100);
+  makeChart('chSave', {
+    type: 'bar',
+    data: { labels, datasets: [{ label: 'Risparmio', data: sR, backgroundColor: sR.map(v => v < 0 ? css('--neg') : css('--s1')), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .8, barPercentage: .9 }] },
+    options: { scales: { x: xCat(), y: yEuro() }, plugins: { tooltip: ttEur } }
+  });
+
+  // categorie uscite (padre) con dettaglio
+  const byP = {};
+  rows.forEach(r => { if (r[5]) byP[r[2]] = (byP[r[2]] || 0) + r[5]; });
+  const listP = Object.entries(byP).sort((a, b) => b[1] - a[1]);
+  if (S.andCat && !byP[S.andCat]) S.andCat = null;
+  fill($('andCats'), barList(listP, totU, name => { S.andCat = S.andCat === name ? null : name; renderAndamento(); }, S.andCat));
+  const det = $('andCatDetail');
+  if (S.andCat) {
+    const byF = {};
+    rows.filter(r => r[2] === S.andCat).forEach(r => { if (r[5]) byF[r[3]] = (byF[r[3]] || 0) + r[5]; });
+    const lf = Object.entries(byF).sort((a, b) => b[1] - a[1]);
+    fill(det, [el('div', { class: 'l' }, 'Dettaglio ' + S.andCat, el('button', { class: 'link', onclick: () => { S.andCat = null; renderAndamento(); } }, 'Chiudi')),
+      el('div', { class: 'bars' }, barList(lf, byP[S.andCat]))]);
+    det.classList.remove('hidden');
+  } else det.classList.add('hidden');
+
+  // entrate per sottocategoria
+  const byIn = {};
+  rows.forEach(r => { if (r[4]) byIn[r[3]] = (byIn[r[3]] || 0) + r[4]; });
+  const li = Object.entries(byIn).sort((a, b) => b[1] - a[1]);
+  $('andSubIn').textContent = 'Per sottocategoria · totale ' + eur0(totE);
+  fill($('andCatsIn'), barList(li, totE));
+}
+function barList(list, total, onClick, selected) {
+  if (!list.length) return [el('div', { class: 'note' }, 'Nessun dato nel periodo')];
+  const max = list[0][1] || 1;
+  return list.map(([name, v]) => el('div', {
+    class: 'bar-row' + (onClick ? ' click' : '') + (selected === name ? ' sel' : ''),
+    onclick: onClick ? () => onClick(name) : null, title: name + ': ' + eur(v)
+  },
+  el('div', { class: 'n' }, name),
+  el('div', { class: 'v' }, eur0(v), el('small', null, total ? Math.round(v / total * 100) + '%' : '')),
+  el('div', { class: 'track' }, el('div', { class: 'fill', style: 'width:' + Math.max(.5, v / max * 100) + '%' }))));
+}
+function renderExcl(btnId, boxId, chipsId, rerender) {
+  const btn = $(btnId), box = $(boxId);
+  btn.textContent = S.excl.length ? 'Escluse: ' + S.excl.join(', ') : 'Nessuna categoria esclusa';
+  btn.onclick = () => box.classList.toggle('hidden');
+  const close = box.querySelector('.link'); if (close) close.onclick = () => box.classList.add('hidden');
+  fill($(chipsId), padriInDati().map(p => {
+    const off = S.excl.indexOf(p) >= 0;
+    return chip(p, false, () => {
+      S.excl = off ? S.excl.filter(x => x !== p) : S.excl.concat(p);
+      store.set('excl', S.excl); rerender();
+    }, 'sm' + (off ? ' off' : ''));
+  }));
+}
+
+/* ======================= CONFRONTO ======================= */
+function periodLabel(p) { return p.m ? MESI_LUNGHI[p.m - 1] + ' ' + p.y : 'Anno ' + p.y; }
+function cmpPresets() {
+  const lm = lastMonth();
+  const prev = mk(lm.y, lm.m) - 1;
+  return [
+    ['Ultimo mese vs precedente', { a: { y: lm.y, m: lm.m }, b: { y: Math.floor(prev / 12), m: prev % 12 + 1 } }],
+    ['Ultimo mese vs un anno prima', { a: { y: lm.y, m: lm.m }, b: { y: lm.y - 1, m: lm.m } }],
+    [lm.y + ' vs ' + (lm.y - 1), { a: { y: lm.y, m: 0 }, b: { y: lm.y - 1, m: 0 } }]
+  ];
+}
+function renderConfronto() {
+  const ys = years();
+  if (!S.cmp) S.cmp = cmpPresets()[0][1];
+  const setupSel = (yId, mId, key) => {
+    const ySel = $(yId), mSel = $(mId);
+    fill(ySel, ys.map(y => el('option', { value: y }, String(y))));
+    fill(mSel, [el('option', { value: 0 }, 'Tutto l\'anno')].concat(MESI_LUNGHI.map((n, i) => el('option', { value: i + 1 }, n))));
+    ySel.value = S.cmp[key].y; mSel.value = S.cmp[key].m;
+    ySel.onchange = mSel.onchange = () => { S.cmp[key] = { y: Number(ySel.value), m: Number(mSel.value) }; store.set('cmp', S.cmp); renderConfronto(); };
+  };
+  setupSel('aY', 'aM', 'a'); setupSel('bY', 'bM', 'b');
+  fill($('cmpPresets'), cmpPresets().map(([label, v]) => chip(label,
+    JSON.stringify(v) === JSON.stringify(S.cmp), () => { S.cmp = JSON.parse(JSON.stringify(v)); store.set('cmp', S.cmp); renderConfronto(); }, 'sm')));
+  segBind('cmpType', 'cmpType', renderConfronto);
+  segBind('cmpLevel', 'cmpLevel', renderConfronto);
+
+  const col = S.cmpType === 'uscite' ? 5 : 4, lvl = S.cmpLevel === 'padre' ? 2 : 3;
+  const inP = (r, p) => r[0] === p.y && (!p.m || r[1] === p.m);
+  const A = {}, B = {};
+  filtered().forEach(r => {
+    if (!r[col]) return;
+    if (inP(r, S.cmp.a)) A[r[lvl]] = (A[r[lvl]] || 0) + r[col];
+    if (inP(r, S.cmp.b)) B[r[lvl]] = (B[r[lvl]] || 0) + r[col];
+  });
+  const keys = [...new Set(Object.keys(A).concat(Object.keys(B)))]
+    .map(k => ({ k, a: A[k] || 0, b: B[k] || 0 }))
+    .sort((x, y) => Math.max(y.a, y.b) - Math.max(x.a, x.b));
+  const tA = keys.reduce((t, x) => t + x.a, 0), tB = keys.reduce((t, x) => t + x.b, 0), d = tA - tB;
+  const word = S.cmpType === 'uscite' ? 'Uscite' : 'Entrate';
+  fill($('cmpKpis'), [
+    kpi(word + ' A', eur0(tA), periodLabel(S.cmp.a), 'var(--s1)'),
+    kpi(word + ' B', eur0(tB), periodLabel(S.cmp.b), 'var(--s2)'),
+    kpi('Differenza A − B', signed(d), d === 0 ? 'Invariato' : (d > 0 ? '▲ A più alto di B' : '▼ A più basso di B')),
+    kpi('Variazione', tB ? pct(d / tB * 100, 1) : '—', 'Rispetto al periodo B')
+  ]);
+  fill($('cmpLegend'), [
+    el('span', null, el('i', { class: 'bar', style: 'background:var(--s1)' }), 'A · ' + periodLabel(S.cmp.a)),
+    el('span', null, el('i', { class: 'bar', style: 'background:var(--s2)' }), 'B · ' + periodLabel(S.cmp.b))
+  ]);
+  const max = Math.max(1, ...keys.map(x => Math.max(x.a, x.b)));
+  fill($('cmpBars'), keys.length ? keys.map(x => {
+    const dd = x.a - x.b, p = x.b ? ' (' + pct(dd / x.b * 100) + ')' : (x.a ? ' (nuova)' : '');
+    return el('div', { class: 'bar-row', title: x.k },
+      el('div', { class: 'n' }, x.k),
+      el('div', { class: 'delta' }, (dd > 0 ? '▲ ' : dd < 0 ? '▼ ' : '') + signed(dd) + p),
+      el('div', { class: 'track' },
+        el('div', { class: 'fill', style: 'width:' + (x.a / max * 100) + '%' + (x.a ? '' : ';min-width:0') }),
+        el('div', { class: 'fill b', style: 'width:' + (x.b / max * 100) + '%' + (x.b ? '' : ';min-width:0') })),
+      el('div', { class: 'cmp-v', style: 'grid-column:1/-1' }, el('span', null, 'A ' + eur0(x.a)), el('span', null, 'B ' + eur0(x.b))));
+  }) : [el('div', { class: 'note' }, 'Nessun dato per i periodi scelti')]);
+  fill($('cmpTable'), [el('table', { class: 'tbl' },
+    el('thead', null, el('tr', null, el('th', null, S.cmpLevel === 'padre' ? 'Categoria' : 'Sottocategoria'), el('th', null, 'A'), el('th', null, 'B'), el('th', null, 'A − B'), el('th', null, 'Var.'))),
+    el('tbody', null, keys.map(x => el('tr', null, el('td', null, x.k), el('td', null, eur(x.a)), el('td', null, eur(x.b)), el('td', null, signed(x.a - x.b)), el('td', null, x.b ? pct((x.a - x.b) / x.b * 100) : '—'))),
+      el('tr', null, el('td', null, el('b', null, 'Totale')), el('td', null, el('b', null, eur(tA))), el('td', null, el('b', null, eur(tB))), el('td', null, el('b', null, signed(d))), el('td', null, tB ? pct(d / tB * 100) : '—'))))]);
+}
+function segBind(id, key, rerender) {
+  document.querySelectorAll('#' + id + ' button').forEach(b => {
+    b.classList.toggle('on', String(S[key]) === b.dataset.v);
+    b.onclick = () => { S[key] = isNaN(Number(b.dataset.v)) ? b.dataset.v : Number(b.dataset.v); rerender(); };
+  });
+}
+
+/* ======================= PATRIMONIO ======================= */
+function patSeries() {
+  const p = S.stats && S.stats.patrimonio;
+  if (!p || !p.righe || !p.righe.length) return null;
+  const idx = name => p.colonne.findIndex(c => String(c).toLowerCase() === name.toLowerCase());
+  const di = p.colonnaData || 0;
+  const get = name => { const i = idx(name); return i < 0 ? null : p.righe.map(r => typeof r[i] === 'number' ? r[i] : null); };
+  return {
+    date: p.righe.map(r => r[di]),
+    tot: get('Patrimonio_Totale'), liq: get('Liquidita_Accumulata'), port: get('Valore_Portafoglio_Attuale'),
+    inv: get('Capitale_Investito_Cumulativo'), entr: get('Entrate_Nel_Mese'), usc: get('Uscite_Nel_Mese')
+  };
+}
+function renderPatrimonio() {
+  warnBox('patWarn', ['Patrimonio']);
+  segBind('patRange', 'patRange', renderPatrimonio);
+  const s = patSeries();
+  if (!s || !s.tot) {
+    fill($('patKpis'), [el('div', { class: 'kpi', style: 'grid-column:1/-1' }, el('div', { class: 'k' }, 'Nessun dato patrimonio: controlla la vista ' + 'VW_Andamento_Patrimonio in BigQuery'))]);
+    return;
+  }
+  const n = s.date.length, from = S.patRange ? Math.max(0, n - S.patRange) : 0;
+  const cut = a => a ? a.slice(from) : null;
+  const labels = cut(s.date).map(d => { const [y, m] = d.split('-'); return MESI[Number(m) - 1] + ' ' + y.slice(2); });
+  const last = i => (s[i] ? s[i][n - 1] : null);
+  const ago = (i, k) => (s[i] && n - 1 - k >= 0 ? s[i][n - 1 - k] : null);
+  const tot = last('tot'), tot12 = ago('tot', 12), port = last('port'), inv = last('inv');
+  const lastLabel = (() => { const [y, m] = s.date[n - 1].split('-'); return MESI_LUNGHI[Number(m) - 1] + ' ' + y; })();
+  fill($('patKpis'), [
+    kpi('Patrimonio totale', eur0(tot), tot12 !== null ? signed(tot - tot12) + ' in 12 mesi' + (tot12 ? ' (' + pct((tot - tot12) / tot12 * 100, 1) + ')' : '') : lastLabel, 'var(--s1)'),
+    kpi('Liquidità accumulata', eur0(last('liq')), 'a ' + lastLabel, 'var(--s2)'),
+    kpi('Valore portafoglio', eur0(port), inv ? 'Investiti ' + eur0(inv) : '', 'var(--s3)'),
+    kpi('Guadagno portafoglio', port !== null && inv ? signed(port - inv) : '—', port !== null && inv ? pct((port - inv) / inv * 100, 1) + ' sul capitale investito' : '')
+  ]);
+  const line = (label, data, color, extra) => Object.assign({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: css('--card'), tension: .25, spanGaps: true }, extra || {});
+  const ds1 = [line('Patrimonio totale', cut(s.tot), css('--s1')), s.liq && line('Liquidità', cut(s.liq), css('--s2')), s.port && line('Portafoglio', cut(s.port), css('--s3'))].filter(Boolean);
+  fill($('patLegend1'), ds1.map(d => el('span', null, el('i', { style: 'background:' + d.borderColor }), d.label)));
+  const lineOpts = { interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: yEuro() }, plugins: { tooltip: ttEur } };
+  makeChart('chPat', { type: 'line', data: { labels, datasets: ds1 }, options: lineOpts });
+  const ds2 = [s.port && line('Valore portafoglio', cut(s.port), css('--s3')), s.inv && line('Capitale investito', cut(s.inv), css('--s1'), { borderDash: [5, 4] })].filter(Boolean);
+  fill($('patLegend2'), ds2.map(d => el('span', null, el('i', { style: 'background:' + d.borderColor + (d.borderDash ? ';background:repeating-linear-gradient(90deg,' + d.borderColor + ' 0 4px,transparent 4px 7px)' : '') }), d.label)));
+  makeChart('chInv', { type: 'line', data: { labels, datasets: ds2 }, options: Object.assign({}, lineOpts, { scales: { x: xCat(), y: yEuro({ beginAtZero: true }) } }) });
+  const rows = [];
+  for (let i = n - 1; i >= Math.max(0, n - 6); i--) {
+    const [y, m] = s.date[i].split('-');
+    rows.push(el('tr', null, el('td', null, MESI[Number(m) - 1] + ' ' + y), el('td', null, eur0(s.tot[i])),
+      el('td', null, s.liq ? eur0(s.liq[i]) : '—'), el('td', null, s.port ? eur0(s.port[i]) : '—')));
+  }
+  fill($('patTable'), [el('table', { class: 'tbl' }, el('thead', null, el('tr', null, el('th', null, 'Mese'), el('th', null, 'Totale'), el('th', null, 'Liquidità'), el('th', null, 'Portafoglio'))), el('tbody', null, rows))]);
+}
+
+/* ======================= Tema & avvio ======================= */
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.view !== 'ins') renderStatsViews(); });
+setDate(0);
+setSign(-1, false);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+boot();

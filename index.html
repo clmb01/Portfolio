@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f0f10" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Le mie finanze: inserimento operazioni e grafici">
+<title>Finanze</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ============ PRIMO AVVIO ============ -->
+<section id="setup" class="setup hidden">
+  <h2>Collega i tuoi dati</h2>
+  <p>Inserisci l'indirizzo dell'App web di Apps Script e la chiave generata con <code>creaChiave()</code>. Restano salvati solo su questo dispositivo.</p>
+  <label for="cfgUrl">URL App web</label>
+  <input id="cfgUrl" class="f" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+  <label for="cfgKey">Chiave</label>
+  <input id="cfgKey" class="f" type="password" autocomplete="off">
+  <div style="margin-top:20px" class="stack">
+    <button id="cfgSave" class="btn">Collega</button>
+    <button id="cfgCancel" class="btn ghost hidden">Annulla</button>
+  </div>
+  <p id="cfgMsg" class="note"></p>
+</section>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hidden">
+  <header class="top">
+    <h1 id="title">Nuova operazione</h1>
+    <button id="btnRefresh" class="icon-btn" title="Aggiorna dati" aria-label="Aggiorna dati">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
+    </button>
+    <button id="btnSettings" class="icon-btn" title="Impostazioni" aria-label="Impostazioni">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <nav class="nav" id="nav">
+    <button data-view="ins" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Inserisci</button>
+    <button data-view="and"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Andamento</button>
+    <button data-view="cmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg>Confronto</button>
+    <button data-view="pat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Patrimonio</button>
+  </nav>
+
+  <main class="wrap">
+    <!-- ---------- INSERISCI ---------- -->
+    <section id="v-ins" class="view">
+      <div class="grid form">
+        <div class="stack">
+          <div class="card">
+            <div class="seg big">
+              <button id="sOut" class="out on">Uscita</button>
+              <button id="sIn" class="in">Entrata</button>
+            </div>
+            <div class="amount">
+              <span>€</span>
+              <input id="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importo">
+            </div>
+          </div>
+          <div class="card">
+            <div class="l">Descrizione</div>
+            <input id="desc" class="f" autocomplete="off" placeholder="Es. Spesa Esselunga">
+            <div id="sugg" class="sugg hidden"></div>
+          </div>
+          <div class="card">
+            <div class="l">Categoria <b id="catSel"></b></div>
+            <div id="freq" class="chips"></div>
+            <div class="sub">
+              <div id="padri" class="chips scroll"></div>
+              <div id="figli" class="chips" style="margin-top:10px"></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="l">Conto</div>
+            <div id="conti" class="chips"></div>
+          </div>
+          <div class="card">
+            <div class="l">Data</div>
+            <div class="row">
+              <input id="date" type="date" class="f" aria-label="Data">
+              <button id="dToday" class="chip sm">Oggi</button>
+              <button id="dYest" class="chip sm">Ieri</button>
+            </div>
+            <details style="margin-top:12px">
+              <summary>+ Note extra</summary>
+              <input id="extra" class="f" autocomplete="off" placeholder="Colonna Extra (facoltativa)">
+            </details>
+          </div>
+          <button id="save" class="btn" disabled>Salva operazione</button>
+          <div id="pending" class="pending hidden"></div>
+        </div>
+        <div class="card">
+          <div class="l">Ultime operazioni</div>
+          <div id="recent"><div class="note">Caricamento…</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- ANDAMENTO ---------- -->
+    <section id="v-and" class="view hidden">
+      <div class="filters">
+        <select id="andYear" class="sel" aria-label="Periodo"></select>
+        <button id="andExclBtn" class="chip sm">Escludi: …</button>
+      </div>
+      <div id="andExcl" class="card hidden" style="margin-bottom:12px">
+        <div class="l">Categorie escluse dai totali <button class="link" id="andExclClose">Fatto</button></div>
+        <div id="andExclChips" class="chips"></div>
+        <div class="note">Utile per togliere giroconti e movimenti di investimento (non sono vere entrate o uscite).</div>
+      </div>
+      <div id="andWarn"></div>
+      <div class="kpis" id="andKpis"></div>
+      <div class="grid two" style="margin-top:12px">
+        <div class="card span2">
+          <p class="ct">Entrate e uscite</p>
+          <p class="cs" id="andSub1">Per mese</p>
+          <div class="legend"><span><i class="bar" style="background:var(--s1)"></i>Entrate</span><span><i class="bar" style="background:var(--s2)"></i>Uscite</span></div>
+          <div class="chart"><canvas id="chFlows" aria-label="Grafico entrate e uscite"></canvas></div>
+        </div>
+        <div class="card">
+          <p class="ct">Risparmio mensile</p>
+          <p class="cs">Entrate meno uscite · sopra lo zero risparmi, sotto spendi più di quanto entra</p>
+          <div class="chart"><canvas id="chSave" aria-label="Grafico risparmio mensile"></canvas></div>
+        </div>
+        <div class="card">
+          <p class="ct">Uscite per categoria</p>
+          <p class="cs">Tocca una categoria per il dettaglio</p>
+          <div id="andCats" class="bars"></div>
+          <div id="andCatDetail" class="sub hidden"></div>
+        </div>
+        <div class="card span2">
+          <p class="ct">Entrate per categoria</p>
+          <p class="cs" id="andSubIn"></p>
+          <div id="andCatsIn" class="bars"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ---------- CONFRONTO ---------- -->
+    <section id="v-cmp" class="view hidden">
+      <div class="card">
+        <div class="l">Periodi</div>
+        <div class="grid two" style="gap:10px">
+          <div class="row"><span class="sw" style="background:var(--s1)"></span><b style="width:18px">A</b><select id="aY" class="sel"></select><select id="aM" class="sel"></select></div>
+          <div class="row"><span class="sw" style="background:var(--s2)"></span><b style="width:18px">B</b><select id="bY" class="sel"></select><select id="bM" class="sel"></select></div>
+        </div>
+        <div class="chips" style="margin-top:12px" id="cmpPresets"></div>
+        <div class="filters" style="margin:12px 0 0">
+          <div class="seg" id="cmpType"><button data-v="uscite" class="on">Uscite</button><button data-v="entrate">Entrate</button></div>
+          <div class="seg" id="cmpLevel"><button data-v="padre" class="on">Categorie</button><button data-v="figlio">Sottocategorie</button></div>
+        </div>
+      </div>
+      <div class="kpis" id="cmpKpis" style="margin-top:12px"></div>
+      <div class="card" style="margin-top:12px">
+        <div class="legend" id="cmpLegend"></div>
+        <div id="cmpBars" class="bars"></div>
+        <details style="margin-top:12px"><summary>Mostra tabella</summary><div class="tbl-wrap" id="cmpTable"></div></details>
+      </div>
+    </section>
+
+    <!-- ---------- PATRIMONIO ---------- -->
+    <section id="v-pat" class="view hidden">
+      <div class="filters">
+        <div class="seg" id="patRange"><button data-v="12">1 anno</button><button data-v="24">2 anni</button><button data-v="0" class="on">Tutto</button></div>
+      </div>
+      <div id="patWarn"></div>
+      <div class="kpis" id="patKpis"></div>
+      <div class="grid two" style="margin-top:12px">
+        <div class="card span2">
+          <p class="ct">Patrimonio nel tempo</p>
+          <p class="cs">Totale, liquidità accumulata e valore del portafoglio, a fine mese</p>
+          <div class="legend" id="patLegend1"></div>
+          <div class="chart tall"><canvas id="chPat" aria-label="Grafico patrimonio"></canvas></div>
+        </div>
+        <div class="card">
+          <p class="ct">Portafoglio: valore e capitale investito</p>
+          <p class="cs">La distanza tra le linee è il guadagno (o la perdita) non realizzato</p>
+          <div class="legend" id="patLegend2"></div>
+          <div class="chart"><canvas id="chInv" aria-label="Grafico portafoglio"></canvas></div>
+        </div>
+        <div class="card">
+          <p class="ct">Ultimi mesi</p>
+          <p class="cs">Valori di fine mese</p>
+          <div class="tbl-wrap" id="patTable"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="vendor/chart.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
