@@ -831,10 +831,11 @@ function impRowEl(r) {
     }
     if (r.figlio) {
       r.sel = r.stato === 'nuovo' ? true : r.sel; chk.checked = r.sel; card.classList.toggle('off', !r.sel);
-      // Stesso esercente nello stesso file: propongo la stessa categoria dove non l'hai già scelta tu
+      // Stesso esercente nello stesso file: propongo la stessa categoria dove non l'hai già scelta tu.
+      // Non succede se questo movimento è "Solo questo", né sui movimenti segnati "Solo questo".
       let n = 0;
-      I.rows.forEach(o => {
-        if (o !== r && o.chiave && o.chiave === r.chiave && o.fonte !== 'manuale') { o.figlio = r.figlio; o.padre = r.padre; o.fonte = 'come ' + (r.nome || 'sopra'); n++; }
+      if (!r.solo) I.rows.forEach(o => {
+        if (o !== r && !o.solo && o.chiave && o.chiave === r.chiave && o.fonte !== 'manuale') { o.figlio = r.figlio; o.padre = r.padre; o.fonte = 'come ' + (r.nome || 'sopra'); n++; }
       });
       if (n) { toast(n === 1 ? 'Applicata anche a un altro movimento dello stesso esercente' : 'Applicata anche ad altri ' + n + ' movimenti dello stesso esercente'); saveImpDraft(); renderImport(); return; }
     }
@@ -849,6 +850,12 @@ function impRowEl(r) {
     if (r.figlio && r.fonte && r.fonte !== 'manuale') b.push(el('span', { class: 'badge' }, 'Suggerita: ' + r.fonte));
     if (r.figlio && r.fonte === 'manuale') b.push(el('span', { class: 'badge' }, 'Scelta da te'));
     if (r.tipologia) b.push(el('span', { class: 'badge' }, r.tipologia));
+    const simili = I.rows.filter(o => o !== r && o.chiave && o.chiave === r.chiave).length;
+    b.push(el('button', {
+      type: 'button', class: 'badge solo' + (r.solo ? ' on' : ''), 'aria-pressed': r.solo ? 'true' : 'false',
+      title: 'Categoria valida solo per questo movimento: non cambia gli altri dello stesso esercente e non viene ricordata per i prossimi import',
+      onclick: () => { r.solo = !r.solo; saveImpDraft(); updateBadges(); toast(r.solo ? 'Solo questo movimento: gli altri non verranno toccati' : 'Di nuovo collegato agli altri movimenti dello stesso esercente'); }
+    }, (r.solo ? '✓ Solo questo' : 'Solo questo') + (simili ? ' (' + simili + (simili === 1 ? ' simile)' : ' simili)') : '')));
     fill(badges, b);
   };
   updateBadges();
@@ -890,7 +897,7 @@ $('impGo').onclick = async () => {
   try {
     const res = await api('importCommit', {
       conto: I.conto.nome, file: I.file,
-      righe: sel.map(r => ({ data: r.data, importo: r.importo, descrizione: r.desc, figlio: r.figlio, extra: '', hash: r.hash, chiave: r.chiave }))
+      righe: sel.map(r => ({ data: r.data, importo: r.importo, descrizione: r.desc, figlio: r.figlio, extra: '', hash: r.hash, chiave: r.solo ? '' : r.chiave }))
     });
     S.cfg.recent = res.recent; store.set('init', S.cfg); renderRecent();
     S.imp = null; store.del('impDraft');
