@@ -116,7 +116,7 @@ $('cfgSave').onclick = async () => {
     $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
   } finally { $('cfgSave').disabled = false; }
 };
-$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else refreshAll(true); };
+$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else refreshAll(true); };
 
 function boot() {
   if (!store.get('cfg', null)) { showSetup(false); return; }
@@ -149,15 +149,16 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', pat: 'Patrimonio' };
+const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(v) {
   S.view = v;
   document.querySelectorAll('#nav button, .drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  ['ins', 'and', 'cmp', 'imp', 'cat', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
+  else if (v === 'cc') loadConti(true);
   else if (v !== 'ins') renderStatsViews();
   window.scrollTo(0, 0);
 }
@@ -1126,6 +1127,65 @@ $('catAddGo').onclick = async () => {
     toast('Errore: ' + e.message, true);
   } finally { go.textContent = 'Aggiungi'; checkCatAdd(); }
 };
+
+
+/* ======================= CONTI CORRENTI ======================= */
+// Sola lettura: foglio ContiCorrenti di DB_Operazioni + ultimo import da IM02.
+S.cc = store.get('cc', null);
+let ccLoading = false;
+async function loadConti(force, manual) {
+  if (S.cc) renderConti2(); else fill($('ccList'), [el('div', { class: 'skeleton' })]);
+  if (ccLoading || !force) return;
+  ccLoading = true; $('btnRefresh').classList.add('spin');
+  try {
+    const r = await api('conti');
+    S.cc = { conti: r.conti, oggi: r.oggi, ts: Date.now() };
+    store.set('cc', S.cc);
+    if (S.view === 'cc') renderConti2();
+    if (manual) toast('Conti aggiornati');
+  } catch (e) {
+    toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
+    if (!S.cc) fill($('ccList'), [el('div', { class: 'card note' }, 'Conti non disponibili: ' + e.message)]);
+  } finally { ccLoading = false; $('btnRefresh').classList.remove('spin'); }
+}
+function giorniFa(isoD, oggi) {
+  if (!isoD) return '';
+  const g = Math.round((new Date(oggi + 'T12:00') - new Date(isoD + 'T12:00')) / 864e5);
+  return g <= 0 ? 'oggi' : g === 1 ? 'ieri' : g + ' giorni fa';
+}
+function giornoDopo(isoD) { const d = new Date(isoD + 'T12:00'); d.setDate(d.getDate() + 1); return iso(d); }
+function renderConti2() {
+  const C = S.cc;
+  if (!C) return;
+  fill($('ccList'), C.conti.map(c => {
+    const copia = el('button', { class: 'chip sm', onclick: async () => {
+      try { await navigator.clipboard.writeText(c.iban); toast('IBAN copiato'); } catch (e) { toast('Copia non riuscita', true); }
+    } }, 'Copia');
+    const ibanValido = /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(c.iban.replace(/\s/g, ''));
+    const rows = [
+      el('div', { class: 'cc-row' }, el('div', { class: 'k' }, 'Ultima operazione (CC01_LastUpdate)'),
+        el('div', { class: 'v' }, c.lastUpdate ? fmtD(c.lastUpdate) : (c.ultimaOperazione ? fmtD(c.ultimaOperazione) : '—')),
+        el('div', { class: 's' }, c.lastUpdate ? giorniFa(c.lastUpdate, C.oggi) : (c.lastUpdateRaw ? 'Nel foglio: ' + c.lastUpdateRaw : 'Nessuna operazione'))),
+      el('div', { class: 'cc-row' }, el('div', { class: 'k' }, 'Ultimo import da file'),
+        el('div', { class: 'v' }, c.ultimoImport ? fmtD(c.ultimoImport.slice(0, 10)) + ' alle ' + c.ultimoImport.slice(11, 16) : 'Mai'),
+        c.ultimoImport ? el('div', { class: 's' }, c.ultimoImportMovimenti + (c.ultimoImportMovimenti === 1 ? ' movimento' : ' movimenti') +
+          (c.ultimoImportDal ? ' dal ' + fmtD(c.ultimoImportDal) + ' al ' + fmtD(c.ultimoImportAl) : '') + (c.ultimoFile ? ' · ' + c.ultimoFile : '')) : null),
+      el('div', { class: 'cc-row' }, el('div', { class: 'k' }, 'Operazioni registrate'),
+        el('div', { class: 'v' }, String(c.operazioni)),
+        el('div', { class: 's' }, c.primaOperazione ? 'dal ' + fmtD(c.primaOperazione) + (c.importateTotale ? ' · ' + c.importateTotale + ' importate da file' : '') : ''))
+    ];
+    const rif = c.ultimoImportAl || c.lastUpdate || c.ultimaOperazione;
+    return el('div', { class: 'cc-card' },
+      el('div', { class: 'cc-top' }, el('b', null, c.nome), c.id !== null ? el('span', { class: 'id' }, 'ID ' + c.id) : null),
+      c.descrizione ? el('div', { class: 'cc-desc' }, c.descrizione) : null,
+      el('div', { class: 'cc-iban' }, el('span', null, c.iban || '—'), ibanValido ? copia : null),
+      el('div', { class: 'cc-rows' }, rows),
+      rif ? el('div', { class: 'cc-tip' }, 'Prossimo estratto conto: scarica i movimenti dal ', el('b', null, fmtD(giornoDopo(rif))),
+        c.ultimoImportAl ? ' (giorno dopo l\'ultimo movimento importato).' : ' (giorno dopo l\'ultima operazione).') : null);
+  }));
+  $('ccSrc').textContent = 'Fonte: foglio ContiCorrenti di DB_Operazioni (da DB_Dati) e registro IM02_Movimenti_Importati · aggiornato ' +
+    new Date(C.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
+}
 
 /* ======================= Tema & avvio ======================= */
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); });

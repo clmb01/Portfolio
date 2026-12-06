@@ -217,10 +217,10 @@ mark{background:rgba(37,125,224,.18);color:inherit;border-radius:3px}
 .drawer{position:fixed;inset:0;z-index:30;pointer-events:none}
 .drawer-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.4);opacity:0;transition:opacity .2s}
 .drawer-panel{position:absolute;top:0;bottom:0;left:0;width:min(300px,84vw);background:var(--card);border-right:1px solid var(--line);
-  transform:translateX(-100%);transition:transform .22s ease;padding:max(16px,env(safe-area-inset-top)) 10px 16px;display:flex;flex-direction:column;gap:4px;box-shadow:4px 0 24px rgba(0,0,0,.18)}
+  transform:translateX(-100%);visibility:hidden;transition:transform .22s ease,visibility 0s linear .22s;padding:max(16px,env(safe-area-inset-top)) 10px 16px;display:flex;flex-direction:column;gap:4px;box-shadow:4px 0 24px rgba(0,0,0,.18)}
 .drawer.open{pointer-events:auto}
 .drawer.open .drawer-backdrop{opacity:1}
-.drawer.open .drawer-panel{transform:none}
+.drawer.open .drawer-panel{transform:none;visibility:visible;transition:transform .22s ease,visibility 0s}
 .drawer-head{display:flex;align-items:center;gap:10px;padding:4px 8px 14px}
 .drawer-head img{border-radius:9px}
 .drawer-head b{display:block;font-size:16px}
@@ -233,3 +233,17 @@ mark{background:rgba(37,125,224,.18);color:inherit;border-radius:3px}
 .drawer-item.on svg{color:var(--accent)}
 .drawer-sep{height:1px;background:var(--line);margin:8px 6px}
 @media (prefers-reduced-motion:reduce){.drawer-panel,.drawer-backdrop{transition:none}}
+
+/* ---------- Conti correnti ---------- */
+.cc-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;min-width:0}
+.cc-top{display:flex;align-items:baseline;gap:8px}
+.cc-top b{font-size:17px;flex:1;min-width:0}
+.cc-desc{font-size:12.5px;color:var(--muted)}
+.cc-iban{display:flex;align-items:center;gap:8px;margin:8px 0 12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--muted);word-break:break-all}
+.cc-iban button{flex:none}
+.cc-rows{display:grid;gap:10px}
+.cc-row .k{font-size:12px;color:var(--muted);font-weight:600}
+.cc-row .v{font-size:15px;font-weight:650;margin-top:2px;font-variant-numeric:tabular-nums}
+.cc-row .s{font-size:12.5px;color:var(--muted);margin-top:1px;overflow-wrap:anywhere}
+.cc-tip{margin-top:12px;font-size:13px;background:var(--chip);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.cc-tip b{color:var(--accent)}
