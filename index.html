@@ -45,6 +45,7 @@
     <button data-view="ins" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Inserisci</button>
     <button data-view="and"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Andamento</button>
     <button data-view="cmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg>Confronto</button>
+    <button data-view="imp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Importa</button>
     <button data-view="pat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Patrimonio</button>
   </nav>
 
@@ -161,6 +162,37 @@
         <div id="cmpBars" class="bars"></div>
         <details style="margin-top:12px"><summary>Mostra tabella</summary><div class="tbl-wrap" id="cmpTable"></div></details>
       </div>
+    </section>
+
+
+    <!-- ---------- IMPORTA ---------- -->
+    <section id="v-imp" class="view hidden">
+      <div id="impStart" class="card">
+        <p class="ct">Importa movimenti da file</p>
+        <p class="cs">Carica l'estratto conto in Excel (.xlsx) scaricato da Hype. I movimenti vengono solo mostrati: scegli tu categoria e sottocategoria, e nel foglio non viene scritto nulla finché non confermi.</p>
+        <label class="btn" for="impFile" style="display:block;text-align:center">Scegli file .xlsx</label>
+        <input id="impFile" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden">
+        <p class="note" id="impMsg">Il file viene letto sul tuo dispositivo: al foglio arrivano solo i movimenti che confermi.</p>
+        <div id="impDraftBox" class="hidden"></div>
+      </div>
+
+      <div id="impReview" class="hidden">
+        <div class="card">
+          <div class="l"><span id="impFileName" style="text-transform:none;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button class="link" id="impCancel">Annulla import</button></div>
+          <div class="kpis" id="impKpis"></div>
+          <div class="filters" style="margin:12px 0 0">
+            <div class="seg" id="impFilter"><button data-v="all" class="on">Tutti</button><button data-v="todo">Senza categoria</button><button data-v="dup">Doppioni</button></div>
+            <button class="chip sm" id="impSelAll">Seleziona tutti i nuovi</button>
+          </div>
+        </div>
+        <div id="impList" class="imp-list"></div>
+        <div class="imp-bar" id="impBar">
+          <div class="imp-sum" id="impSum"></div>
+          <button id="impGo" class="btn" disabled>Importa</button>
+        </div>
+      </div>
+
+      <div id="impDone" class="card hidden"></div>
     </section>
 
     <!-- ---------- PATRIMONIO ---------- -->

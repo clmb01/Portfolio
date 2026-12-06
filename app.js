@@ -150,14 +150,15 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', pat: 'Patrimonio' };
+const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(v) {
   S.view = v;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  ['ins', 'and', 'cmp', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+  ['ins', 'and', 'cmp', 'imp', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
   $('title').textContent = TITLES[v];
-  if (v !== 'ins') renderStatsViews();
+  if (v === 'imp') renderImport();
+  else if (v !== 'ins') renderStatsViews();
   window.scrollTo(0, 0);
 }
 
@@ -644,8 +645,268 @@ function renderPatrimonio() {
   fill($('patTable'), [el('table', { class: 'tbl' }, el('thead', null, el('tr', null, el('th', null, 'Mese'), el('th', null, 'Totale'), el('th', null, 'Liquidità'), el('th', null, 'Portafoglio'))), el('tbody', null, rows))]);
 }
 
+
+/* ======================= IMPORTA ======================= */
+// Flusso: file .xlsx letto sul dispositivo -> anteprima dal server (conto da CC01, doppioni, categorie
+// suggerite) -> revisione -> conferma esplicita -> scrittura nel foglio.
+S.imp = store.get('impDraft', null); // { file, iban, conto, rows: [...], filter }
+let impConfirmTimer = null;
+
+function loadXLSX() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((ok, ko) => {
+    const sc = document.createElement('script');
+    sc.src = 'vendor/xlsx.mini.min.js';
+    sc.onload = ok;
+    sc.onerror = () => ko(new Error('Impossibile caricare il lettore Excel (sei offline?)'));
+    document.head.appendChild(sc);
+  });
+}
+function cellToIso(v) {
+  if (v instanceof Date) { const d = new Date(v.getTime() + 12 * 3600e3); return iso(d); }
+  if (typeof v === 'number' && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5) + 12 * 3600e3); return d.toISOString().slice(0, 10); }
+  const t = String(v || '').trim();
+  let m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/.exec(t);
+  if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return y + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); }
+  m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  return m ? m[0] : null;
+}
+function cellToNum(v) {
+  if (typeof v === 'number') return Math.round(v * 100) / 100;
+  let t = String(v || '').replace(/[€\s]/g, '');
+  if (!t) return NaN;
+  if (t.indexOf(',') >= 0) t = t.replace(/\./g, '').replace(',', '.');
+  const n = Number(t);
+  return isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+/** Riconosce le colonne dall'intestazione (Hype; tollera anche altri estratti conto simili). */
+function parseMovimenti(buf) {
+  const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+  for (const name of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '' });
+    const h = rows.findIndex(r => r.some(c => /importo|entrate|uscite|addebit|accredit/i.test(String(c))));
+    if (h < 0) continue;
+    const head = rows[h].map(c => String(c).toLowerCase().trim());
+    const col = (re, not) => head.findIndex(c => re.test(c) && !(not && not.test(c)));
+    let iData = col(/data operazione|data op/);
+    if (iData < 0) iData = col(/^data/, /contabil|valuta/);
+    if (iData < 0) iData = col(/data/);
+    const iImp = col(/importo/), iEnt = col(/entrate|accredit|avere/), iUsc = col(/uscite|addebit|dare/);
+    const iNome = col(/^nome|beneficiario|esercente|controparte/), iDesc = col(/descrizione|causale|dettagli/);
+    const iTipo = col(/tipologia|^tipo/), iIban = col(/iban/);
+    if (iData < 0 || (iImp < 0 && iEnt < 0 && iUsc < 0)) continue;
+    let iban = '';
+    const out = [];
+    rows.slice(h + 1).forEach(r => {
+      const data = cellToIso(r[iData]);
+      let imp = iImp >= 0 ? cellToNum(r[iImp]) : (Math.abs(cellToNum(r[iEnt]) || 0) - Math.abs(cellToNum(r[iUsc]) || 0));
+      if (!data || !isFinite(imp) || imp === 0) return;
+      if (iIban >= 0 && !iban && r[iIban]) iban = String(r[iIban]).trim();
+      out.push({
+        data, importo: imp,
+        nome: iNome >= 0 ? String(r[iNome]).trim() : '',
+        descrizione: iDesc >= 0 ? String(r[iDesc]).trim() : '',
+        tipologia: iTipo >= 0 ? String(r[iTipo]).trim() : ''
+      });
+    });
+    if (out.length) return { iban, rows: out };
+  }
+  throw new Error('Non trovo i movimenti nel file: servono almeno le colonne Data e Importo');
+}
+
+$('impFile').onchange = async e => {
+  const f = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  const msg = $('impMsg');
+  msg.textContent = 'Lettura del file…';
+  try {
+    await loadXLSX();
+    const parsed = parseMovimenti(await f.arrayBuffer());
+    msg.textContent = 'Trovati ' + parsed.rows.length + ' movimenti: controllo conto, doppioni e categorie…';
+    const pv = await api('importPreview', { iban: parsed.iban, righe: parsed.rows });
+    S.imp = {
+      file: f.name, iban: parsed.iban, conto: pv.conto, filter: 'all',
+      rows: parsed.rows.map((r, i) => {
+        const p = pv.righe[i] || {};
+        const nuovo = p.stato === 'nuovo';
+        return Object.assign({}, r, p, { desc: r.descrizione || r.nome, sel: nuovo, fonte: p.fonte || null });
+      }).sort((a, b) => b.data.localeCompare(a.data))
+    };
+    saveImpDraft();
+    msg.textContent = 'Il file viene letto sul tuo dispositivo: al foglio arrivano solo i movimenti che confermi.';
+    renderImport();
+  } catch (err) {
+    msg.textContent = 'Errore: ' + err.message;
+    toast('Errore: ' + err.message, true);
+  }
+};
+function saveImpDraft() { store.set('impDraft', S.imp); }
+$('impCancel').onclick = () => {
+  if (!confirmTwice($('impCancel'), 'Sicuro? Tocca di nuovo')) return;
+  S.imp = null; store.del('impDraft'); renderImport();
+};
+function confirmTwice(btn, text) {
+  if (btn.dataset.armed) { delete btn.dataset.armed; return true; }
+  const orig = btn.textContent;
+  btn.dataset.armed = '1'; btn.textContent = text;
+  setTimeout(() => { delete btn.dataset.armed; btn.textContent = orig; }, 3000);
+  return false;
+}
+
+function impRowsVisible() {
+  const f = S.imp.filter;
+  return S.imp.rows.filter(r =>
+    f === 'all' ? true :
+    f === 'dup' ? r.stato !== 'nuovo' :
+    r.stato === 'nuovo' && !r.figlio);
+}
+function renderImport() {
+  const has = !!(S.imp && S.imp.rows && S.imp.rows.length);
+  $('impStart').classList.toggle('hidden', has);
+  $('impReview').classList.toggle('hidden', !has);
+  $('impDone').classList.add('hidden');
+  if (!has || !S.cfg) return;
+  const I = S.imp;
+  $('impFileName').textContent = I.file;
+  const nuovi = I.rows.filter(r => r.stato === 'nuovo').length;
+  const dup = I.rows.length - nuovi;
+  const daFare = I.rows.filter(r => r.sel && r.stato !== 'importato' && !r.figlio).length;
+  const sugg = I.rows.filter(r => r.stato === 'nuovo' && r.figlio).length;
+  fill($('impKpis'), [
+    kpi('Conto', I.conto.nome, 'da ' + I.conto.fonte),
+    kpi('Movimenti nel file', String(I.rows.length), nuovi + ' nuovi · ' + dup + ' già presenti'),
+    kpi('Senza categoria', String(daFare), sugg + ' con categoria suggerita, da controllare'),
+    kpi('Periodo', periodoBreve(I.rows[I.rows.length - 1].data, I.rows[0].data), I.rows[0].data.slice(0, 4))
+  ]);
+  document.querySelectorAll('#impFilter button').forEach(b => {
+    b.classList.toggle('on', b.dataset.v === I.filter);
+    b.onclick = () => { I.filter = b.dataset.v; saveImpDraft(); renderImport(); };
+  });
+  $('impSelAll').onclick = () => { I.rows.forEach(r => { if (r.stato === 'nuovo') r.sel = true; }); saveImpDraft(); renderImport(); };
+  const vis = impRowsVisible();
+  fill($('impList'), vis.length ? vis.map(impRowEl) : [el('div', { class: 'card note' },
+    I.filter === 'todo' ? 'Tutti i movimenti hanno una categoria. Controlla le proposte in "Tutti" e poi premi Importa.' : 'Nessun movimento in questa vista.')]);
+  renderImpBar();
+}
+function periodoBreve(a, b) {
+  const [, ma, da] = a.split('-').map(Number), [, mb, db] = b.split('-').map(Number);
+  return ma === mb ? da + '–' + db + ' ' + MESI[ma - 1].toLowerCase() : da + ' ' + MESI[ma - 1].toLowerCase() + ' – ' + db + ' ' + MESI[mb - 1].toLowerCase();
+}
+function fmtD(isoD) { const [y, m, d] = isoD.split('-'); return d + '/' + m + '/' + y; }
+function impRowEl(r) {
+  const I = S.imp;
+  const chk = el('input', { type: 'checkbox', 'aria-label': 'Importa questo movimento' });
+  chk.checked = !!r.sel;
+  chk.disabled = r.stato === 'importato';
+  chk.onchange = () => { r.sel = chk.checked; saveImpDraft(); card.classList.toggle('off', !r.sel); renderImpBar(); };
+  const desc = el('input', { class: 'f', value: r.desc, 'aria-label': 'Descrizione' });
+  desc.oninput = () => { r.desc = desc.value; saveImpDraft(); };
+  const selP = el('select', { class: 'sel' + (r.sel && !r.figlio ? ' missing' : ''), 'aria-label': 'Categoria' });
+  const selF = el('select', { class: 'sel' + (r.sel && !r.figlio ? ' missing' : ''), 'aria-label': 'Sottocategoria' });
+  const fillP = () => fill(selP, [el('option', { value: '' }, 'Categoria…')].concat(S.cfg.categorie.map(c => el('option', { value: c.padre }, c.padre))));
+  const fillF = () => {
+    const c = S.cfg.categorie.find(c => c.padre === r.padre);
+    fill(selF, [el('option', { value: '' }, 'Sottocategoria…')].concat(c ? c.figli.map(f => el('option', { value: f }, f)) : []));
+    selF.value = r.figlio || '';
+  };
+  fillP(); selP.value = r.padre || ''; fillF();
+  selP.onchange = () => {
+    r.padre = selP.value || null;
+    const c = S.cfg.categorie.find(c => c.padre === r.padre);
+    if (!c || c.figli.indexOf(r.figlio) < 0) r.figlio = c && c.figli.length === 1 ? c.figli[0] : null;
+    r.fonte = r.figlio ? 'manuale' : null;
+    fillF(); saveImpDraft(); updateBadges(); renderImpBar();
+  };
+  selF.onchange = () => {
+    r.figlio = selF.value || null;
+    r.fonte = r.figlio ? 'manuale' : null;
+    if (r.figlio) {
+      r.sel = r.stato === 'nuovo' ? true : r.sel; chk.checked = r.sel; card.classList.toggle('off', !r.sel);
+      // Stesso esercente nello stesso file: propongo la stessa categoria dove non l'hai già scelta tu
+      let n = 0;
+      I.rows.forEach(o => {
+        if (o !== r && o.chiave && o.chiave === r.chiave && o.fonte !== 'manuale') { o.figlio = r.figlio; o.padre = r.padre; o.fonte = 'come ' + (r.nome || 'sopra'); n++; }
+      });
+      if (n) { toast(n === 1 ? 'Applicata anche a un altro movimento dello stesso esercente' : 'Applicata anche ad altri ' + n + ' movimenti dello stesso esercente'); saveImpDraft(); renderImport(); return; }
+    }
+    saveImpDraft(); updateBadges(); renderImpBar();
+  };
+  const badges = el('div', { class: 'badges' });
+  const updateBadges = () => {
+    selP.classList.toggle('missing', !!(r.sel && !r.figlio)); selF.classList.toggle('missing', !!(r.sel && !r.figlio));
+    const b = [];
+    if (r.stato === 'importato') b.push(el('span', { class: 'badge warn' }, 'Già importato (ID ' + r.rif + ')'));
+    if (r.stato === 'doppione') b.push(el('span', { class: 'badge warn' }, 'Possibile doppione: stessa data e importo nel foglio (ID ' + r.rif + ')'));
+    if (r.figlio && r.fonte && r.fonte !== 'manuale') b.push(el('span', { class: 'badge' }, 'Suggerita: ' + r.fonte));
+    if (r.figlio && r.fonte === 'manuale') b.push(el('span', { class: 'badge' }, 'Scelta da te'));
+    if (r.tipologia) b.push(el('span', { class: 'badge' }, r.tipologia));
+    fill(badges, b);
+  };
+  updateBadges();
+  const card = el('div', { class: 'imp-row' + (r.sel ? '' : ' off') },
+    el('div', { class: 'imp-top' }, chk,
+      el('div', { class: 'm' }, el('div', { class: 'nm' }, r.nome || r.descrizione), el('div', { class: 'dt' }, fmtD(r.data))),
+      el('div', { class: 'a' }, eur(r.importo))),
+    desc, el('div', { class: 'imp-cats' }, selP, selF), badges);
+  return card;
+}
+function renderImpBar() {
+  const I = S.imp;
+  const sel = I.rows.filter(r => r.sel && r.stato !== 'importato');
+  const missing = sel.filter(r => !r.figlio).length;
+  const ent = sel.filter(r => r.importo > 0).reduce((t, r) => t + r.importo, 0);
+  const usc = sel.filter(r => r.importo < 0).reduce((t, r) => t - r.importo, 0);
+  fill($('impSum'), [
+    el('div', null, el('b', null, sel.length + ' selezionati'), missing ? ' · ' + missing + ' senza categoria' : ''),
+    el('div', null, 'Entrate ' + eur(ent) + ' · Uscite ' + eur(usc))
+  ]);
+  const go = $('impGo');
+  go.disabled = !sel.length || missing > 0;
+  go.classList.remove('confirm');
+  go.textContent = 'Importa ' + (sel.length || '');
+  clearTimeout(impConfirmTimer);
+}
+$('impGo').onclick = async () => {
+  const go = $('impGo'), I = S.imp;
+  const sel = I.rows.filter(r => r.sel && r.stato !== 'importato');
+  if (!sel.length || sel.some(r => !r.figlio)) return;
+  if (!go.classList.contains('confirm')) {
+    go.classList.add('confirm');
+    go.textContent = 'Confermi? Scrivo ' + sel.length + ' righe';
+    impConfirmTimer = setTimeout(renderImpBar, 5000);
+    return;
+  }
+  clearTimeout(impConfirmTimer);
+  go.disabled = true; go.textContent = 'Importazione…';
+  try {
+    const res = await api('importCommit', {
+      conto: I.conto.nome, file: I.file,
+      righe: sel.map(r => ({ data: r.data, importo: r.importo, descrizione: r.desc, figlio: r.figlio, extra: '', hash: r.hash, chiave: r.chiave }))
+    });
+    S.cfg.recent = res.recent; store.set('init', S.cfg); renderRecent();
+    S.imp = null; store.del('impDraft');
+    S.stats = null; store.del('stats'); loadStatsSoon();
+    const done = $('impDone');
+    $('impStart').classList.add('hidden'); $('impReview').classList.add('hidden');
+    fill(done, [
+      el('div', { class: 'done-ico' }, '✓'),
+      el('p', { class: 'ct' }, res.importate + (res.importate === 1 ? ' operazione importata' : ' operazioni importate')),
+      el('p', { class: 'cs' }, (res.primoId ? 'Righe aggiunte al foglio Operazioni con ID da ' + res.primoId + ' a ' + res.ultimoId + '. ' : '') +
+        (res.saltate ? res.saltate + ' saltate perché già importate. ' : '') +
+        (res.regoleNuove ? 'Ho imparato ' + res.regoleNuove + ' nuovi esercenti per i prossimi import.' : '')),
+      el('button', { class: 'btn ghost', onclick: () => { renderImport(); } }, 'Importa un altro file')
+    ]);
+    done.classList.remove('hidden');
+    toast('Import completato');
+  } catch (e) {
+    toast('Errore: ' + e.message, true);
+    renderImpBar();
+  }
+};
+
 /* ======================= Tema & avvio ======================= */
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.view !== 'ins') renderStatsViews(); });
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); });
 setDate(0);
 setSign(-1, false);
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
