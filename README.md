@@ -14,3 +14,5 @@ nell'app al primo avvio e restano salvati solo sul dispositivo.
 
 Il servizio dati (Apps Script) è nella cartella `apps-script/` del pacchetto originale e va incollato
 nell'editor Apps Script del foglio, non qui.
+
+Sito Attivo
