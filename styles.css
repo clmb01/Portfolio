@@ -29,8 +29,8 @@ button,input,select{font-family:inherit}
 .icon-btn svg{width:18px;height:18px}
 .icon-btn.spin svg{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,1fr);padding-bottom:env(safe-area-inset-bottom)}
-.nav button{border:0;background:transparent;color:var(--muted);padding:9px 2px 10px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;font-weight:600;cursor:pointer;min-width:0;letter-spacing:-.01em}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom)}
+.nav button{border:0;background:transparent;color:var(--muted);padding:9px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11.5px;font-weight:600;cursor:pointer;min-width:0;letter-spacing:-.01em}
 .nav button svg{width:22px;height:22px}
 .nav button.on{color:var(--accent)}
 .wrap{max-width:1180px;margin:0 auto}
@@ -212,3 +212,24 @@ mark{background:rgba(37,125,224,.18);color:inherit;border-radius:3px}
 @keyframes flash{from{background:rgba(37,125,224,.22)}to{background:transparent}}
 .badge.solo{cursor:pointer;font-family:inherit;color:var(--accent);border-color:var(--accent);background:transparent}
 .badge.solo.on{background:var(--accent);color:var(--accent-ink)}
+
+/* ---------- Menu laterale ---------- */
+.drawer{position:fixed;inset:0;z-index:30;pointer-events:none}
+.drawer-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.4);opacity:0;transition:opacity .2s}
+.drawer-panel{position:absolute;top:0;bottom:0;left:0;width:min(300px,84vw);background:var(--card);border-right:1px solid var(--line);
+  transform:translateX(-100%);transition:transform .22s ease;padding:max(16px,env(safe-area-inset-top)) 10px 16px;display:flex;flex-direction:column;gap:4px;box-shadow:4px 0 24px rgba(0,0,0,.18)}
+.drawer.open{pointer-events:auto}
+.drawer.open .drawer-backdrop{opacity:1}
+.drawer.open .drawer-panel{transform:none}
+.drawer-head{display:flex;align-items:center;gap:10px;padding:4px 8px 14px}
+.drawer-head img{border-radius:9px}
+.drawer-head b{display:block;font-size:16px}
+.drawer-head small{display:block;font-size:12px;color:var(--muted)}
+.drawer-item{display:flex;align-items:center;gap:12px;border:0;background:transparent;color:var(--text);text-align:left;padding:11px 10px;border-radius:12px;font-size:15px;font-weight:600;cursor:pointer;width:100%}
+.drawer-item svg{width:20px;height:20px;flex:none;color:var(--muted)}
+.drawer-item small{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-top:1px}
+.drawer-item:hover{background:var(--chip)}
+.drawer-item.on{background:var(--chip);color:var(--accent)}
+.drawer-item.on svg{color:var(--accent)}
+.drawer-sep{height:1px;background:var(--line);margin:8px 6px}
+@media (prefers-reduced-motion:reduce){.drawer-panel,.drawer-backdrop{transition:none}}

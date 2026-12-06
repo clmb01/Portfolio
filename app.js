@@ -116,7 +116,6 @@ $('cfgSave').onclick = async () => {
     $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
   } finally { $('cfgSave').disabled = false; }
 };
-$('btnSettings').onclick = () => showSetup(true);
 $('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else refreshAll(true); };
 
 function boot() {
@@ -154,7 +153,7 @@ const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto peri
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(v) {
   S.view = v;
-  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  document.querySelectorAll('#nav button, .drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   ['ins', 'and', 'cmp', 'imp', 'cat', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
@@ -162,6 +161,21 @@ function go(v) {
   else if (v !== 'ins') renderStatsViews();
   window.scrollTo(0, 0);
 }
+
+
+/* --- Menu laterale (Importa, Categorie, Impostazioni) --- */
+function openDrawer(open) {
+  const d = $('drawer');
+  d.classList.toggle('open', open);
+  d.setAttribute('aria-hidden', open ? 'false' : 'true');
+  $('btnMenu').setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) { const f = d.querySelector('.drawer-item'); if (f) f.focus(); }
+}
+$('btnMenu').onclick = () => openDrawer(true);
+$('drawerBackdrop').onclick = () => openDrawer(false);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') openDrawer(false); });
+document.querySelectorAll('.drawer-item[data-view]').forEach(b => b.onclick = () => { openDrawer(false); go(b.dataset.view); });
+$('drawerSettings').onclick = () => { openDrawer(false); showSetup(true); };
 
 /* ======================= INSERISCI ======================= */
 const INCOME = /( IN$|^Stipendio$|^Mensilità Extra$|^Dividenti$)/i;
