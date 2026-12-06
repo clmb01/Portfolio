@@ -46,6 +46,7 @@
     <button data-view="and"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Andamento</button>
     <button data-view="cmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg>Confronto</button>
     <button data-view="imp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Importa</button>
+    <button data-view="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6M3 12h6M3 19h6"/><path d="M13 5h8M15 12h6M15 19h6"/><path d="M11 5v14M11 12h2M11 19h2"/></svg>Categorie</button>
     <button data-view="pat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Patrimonio</button>
   </nav>
 
@@ -193,6 +194,21 @@
       </div>
 
       <div id="impDone" class="card hidden"></div>
+    </section>
+
+    <!-- ---------- CATEGORIE ---------- -->
+    <section id="v-cat" class="view hidden">
+      <div class="kpis" id="catKpis"></div>
+      <div id="catIssues"></div>
+      <div class="card" style="margin-top:12px">
+        <input id="catSearch" class="f" placeholder="Cerca categoria o sottocategoria" autocomplete="off">
+        <div class="filters" style="margin:10px 0 0">
+          <div class="seg" id="catFilter"><button data-v="all" class="on">Tutte</button><button data-v="used">Usate</button><button data-v="unused">Mai usate</button></div>
+          <div class="seg" id="catSort"><button data-v="nome" class="on">A–Z</button><button data-v="uso">Più usate</button></div>
+        </div>
+      </div>
+      <div id="catList" class="cat-grid"></div>
+      <p class="note" id="catSrc"></p>
     </section>
 
     <!-- ---------- PATRIMONIO ---------- -->
