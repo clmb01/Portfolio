@@ -198,6 +198,7 @@ function openDrawer(open) {
   d.classList.toggle('open', open);
   d.setAttribute('aria-hidden', open ? 'false' : 'true');
   $('btnMenu').setAttribute('aria-expanded', open ? 'true' : 'false');
+  document.documentElement.classList.toggle('no-scroll', open); // la pagina sotto non scorre col menu aperto
   if (open) { const f = d.querySelector('.drawer-item'); if (f) f.focus(); }
 }
 $('btnMenu').onclick = () => openDrawer(true);
