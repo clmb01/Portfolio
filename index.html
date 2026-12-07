@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=19">
+<link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body>
 
@@ -130,6 +130,12 @@
         </div>
         <div class="card">
           <div class="l">Ultime operazioni</div>
+          <div class="filters" style="margin:0 0 6px">
+            <select id="recentConto" class="sel" aria-label="Filtra per conto"></select>
+            <select id="recentN" class="sel" aria-label="Quante operazioni mostrare">
+              <option value="5">Ultime 5</option><option value="10">Ultime 10</option><option value="20">Ultime 20</option>
+            </select>
+          </div>
           <div id="recent"><div class="note">Caricamento…</div></div>
         </div>
       </div>
@@ -357,6 +363,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

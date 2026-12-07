@@ -355,10 +355,26 @@ async function flushQueue() {
 }
 window.addEventListener('online', flushQueue);
 
+// Filtri delle ultime operazioni: di default Hype e 5 (non vengono ricordati, si riparte sempre da qui)
+S.recentF = { conto: null, n: 5 };
 function renderRecent() {
   const box = $('recent');
-  if (!S.cfg || !S.cfg.recent.length) { fill(box, [el('div', { class: 'note' }, 'Nessuna operazione')]); return; }
-  fill(box, S.cfg.recent.map(r => {
+  if (!S.cfg) return;
+  const F = S.recentF;
+  if (F.conto === null) {
+    const hype = S.cfg.conti.find(c => /hype/i.test(c));
+    F.conto = hype || 'tutti';
+  }
+  const sel = $('recentConto');
+  fill(sel, [el('option', { value: 'tutti' }, 'Tutti i conti')].concat(S.cfg.conti.map(c => el('option', { value: c }, c))));
+  if (F.conto !== 'tutti' && S.cfg.conti.indexOf(F.conto) < 0) F.conto = 'tutti';
+  sel.value = F.conto;
+  sel.onchange = () => { F.conto = sel.value; renderRecent(); };
+  $('recentN').value = String(F.n);
+  $('recentN').onchange = () => { F.n = Number($('recentN').value); renderRecent(); };
+  const lista = (S.cfg.recent || []).filter(r => F.conto === 'tutti' || r.conto === F.conto).slice(0, F.n);
+  if (!lista.length) { fill(box, [el('div', { class: 'note' }, F.conto === 'tutti' ? 'Nessuna operazione' : 'Nessuna operazione recente su ' + F.conto)]); return; }
+  fill(box, lista.map(r => {
     const del = el('button', { class: 'del' }, 'Elimina');
     del.onclick = () => askDelete(del, r);
     return el('div', { class: 'item' },
