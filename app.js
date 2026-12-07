@@ -651,12 +651,12 @@ function renderPatrimonio() {
   const lastLabel = (() => { const [y, m] = s.date[n - 1].split('-'); return MESI_LUNGHI[Number(m) - 1] + ' ' + y; })();
   fill($('patKpis'), [
     kpi('Patrimonio totale', eur0(tot), tot12 !== null ? signed(tot - tot12) + ' in 12 mesi' + (tot12 ? ' (' + pct((tot - tot12) / tot12 * 100, 1) + ')' : '') : lastLabel, 'var(--s1)'),
-    kpi('Liquidità accumulata', eur0(last('liq')), 'a ' + lastLabel, 'var(--s2)'),
+    kpi('Liquidità accumulata', eur0(last('liq')), 'a ' + lastLabel, 'var(--cmpB)'),
     kpi('Valore portafoglio', eur0(port), inv ? 'Investiti ' + eur0(inv) : '', 'var(--s3)'),
     kpi('Guadagno portafoglio', port !== null && inv ? signed(port - inv) : '—', port !== null && inv ? pct((port - inv) / inv * 100, 1) + ' sul capitale investito' : '')
   ]);
   const line = (label, data, color, extra) => Object.assign({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: css('--card'), tension: .25, spanGaps: true }, extra || {});
-  const ds1 = [line('Patrimonio totale', cut(s.tot), css('--s1')), s.liq && line('Liquidità', cut(s.liq), css('--s2')), s.port && line('Portafoglio', cut(s.port), css('--s3'))].filter(Boolean);
+  const ds1 = [line('Patrimonio totale', cut(s.tot), css('--s1')), s.liq && line('Liquidità', cut(s.liq), css('--cmpB')), s.port && line('Portafoglio', cut(s.port), css('--s3'))].filter(Boolean);
   fill($('patLegend1'), ds1.map(d => el('span', null, el('i', { style: 'background:' + d.borderColor }), d.label)));
   const lineOpts = { interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: yEuro() }, plugins: { tooltip: ttEur } };
   makeChart('chPat', { type: 'line', data: { labels, datasets: ds1 }, options: lineOpts });
