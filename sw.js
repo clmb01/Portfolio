@@ -1,5 +1,5 @@
 /* Service worker: rende l'app installabile e apribile anche offline (i dati restano quelli salvati). */
-const CACHE = 'finanze-v6';
+const CACHE = 'finanze-v7';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'vendor/chart.umd.min.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {

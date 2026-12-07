@@ -13,12 +13,15 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=16">
+<link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body>
 
 <!-- ============ PRIMO AVVIO ============ -->
 <section id="setup" class="setup hidden">
+  <button id="setupBack" class="back-btn hidden" type="button" aria-label="Torna all'app">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Indietro
+  </button>
   <h2 id="setupTitle">Collega i tuoi dati</h2>
   <p>Inserisci l'indirizzo dell'App web di Apps Script e la chiave generata con <code>creaChiave()</code>. Restano salvati solo su questo dispositivo.</p>
   <label for="cfgUrl">URL App web</label>
@@ -27,7 +30,7 @@
   <input id="cfgKey" class="f" type="password" autocomplete="off">
   <div style="margin-top:20px" class="stack">
     <button id="cfgSave" class="btn">Collega</button>
-    <button id="cfgCancel" class="btn ghost hidden">Annulla</button>
+    <button id="cfgCancel" class="btn ghost hidden">Torna all'app</button>
   </div>
   <p id="cfgMsg" class="note"></p>
   <div class="setup-theme">
@@ -348,6 +351,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>
