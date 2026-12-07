@@ -1690,7 +1690,26 @@ function anUltimoMese() { const ops = anOps(); return ops.length ? Math.max(...o
 function anMeseCompleto() { return Math.min(anUltimoMese(), anOggi().k - 1); }
 const etichettaMese = (k, conAnno) => MESI[k % 12] + (conAnno === false ? '' : ' ' + String(Math.floor(k / 12)).slice(2));
 const escluse = () => new Set(S.excl);
-const spesa = o => !escluse().has(o.pad); // per le analisi di spesa valgono le esclusioni di Andamento
+const isGiro = o => /^trasferiment/i.test(o.pad) || /^giroconto\s+(in|out)$/i.test(o.fig); // come nella Quadratura
+const escluseLower = () => new Set(S.excl.map(x => x.toLowerCase()));
+// per le analisi di spesa valgono le esclusioni di Andamento (senza badare a maiuscole) e i giroconti sono sempre fuori
+const spesa = o => !isGiro(o) && !escluseLower().has(o.pad.toLowerCase());
+const anniDati = () => [...new Set(anOps().map(o => o.y))].sort((a, b) => b - a);
+// periodo: 'u12'/'u24' = ultimi N mesi completi, altrimenti un anno (fino all'ultimo mese completo)
+function mesiPeriodo(per) {
+  const fine = anMeseCompleto();
+  if (per[0] === 'u') { const n = Number(per.slice(1)); return Array.from({ length: n }, (_, i) => fine - n + 1 + i); }
+  const y = Number(per), a = [];
+  for (let k = mk(y, 1); k <= Math.min(mk(y, 12), fine); k++) a.push(k);
+  return a.length ? a : [mk(y, 1)];
+}
+const nomePeriodo = per => per[0] === 'u' ? 'ultimi ' + per.slice(1) + ' mesi completi' : 'anno ' + per + (Number(per) === anOggi().y ? ' (fino a ' + MESI_LUNGHI[anMeseCompleto() % 12].toLowerCase() + ')' : '');
+function selPeriodo(chiave, ultimi) {
+  const U = S.anUi;
+  const opts = ultimi.map(n => ['u' + n, 'Ultimi ' + n + ' mesi']).concat(anniDati().map(y => [String(y), 'Anno ' + y]));
+  if (!U[chiave] || !opts.some(o => o[0] === U[chiave])) U[chiave] = opts[0][0];
+  return sel('an_' + chiave, opts, U[chiave], x => { U[chiave] = x; renderAn(); }, 'Periodo');
+}
 function sel(id, opts, value, onchange, label) {
   const s = el('select', { id, class: 'sel', 'aria-label': label || '' }, opts.map(o => el('option', { value: o[0] }, o[1])));
   s.value = value; s.onchange = () => onchange(s.value);
@@ -1735,11 +1754,11 @@ function anCashFlow() {
   const M = {}; mesi.forEach(k => { M[k] = { e: 0, u: 0, gi: 0, go: 0 }; });
   ops.filter(o => o.conto === U.conto && o.y === y).forEach(o => {
     const r = M[o.k];
-    if (o.pad === TRASF) { if (o.imp > 0) r.gi += o.imp; else r.go -= o.imp; }
+    if (isGiro(o)) { if (o.imp > 0) r.gi += o.imp; else r.go -= o.imp; }
     else if (o.imp > 0) r.e += o.imp; else r.u -= o.imp;
   });
   const tot = mesi.reduce((t, k) => ({ e: t.e + M[k].e, u: t.u + M[k].u, gi: t.gi + M[k].gi, go: t.go + M[k].go }), { e: 0, u: 0, gi: 0, go: 0 });
-  const ris = tot.e - tot.u, varz = ris + tot.gi - tot.go;
+  const ris = tot.e - tot.u, varz = ris + tot.gi - tot.go, conGiro = tot.gi > 0 || tot.go > 0;
   const r2 = n => Math.round(n * 100) / 100;
   fill($('anBody'), [
     el('div', { class: 'kpis' },
@@ -1749,8 +1768,9 @@ function anCashFlow() {
       kpi('Variazione del conto', signed(varz), 'giroconti: +' + eur0(tot.gi) + ' / −' + eur0(tot.go))),
     el('div', { class: 'an-grid' },
       card('', el('p', { class: 'ct' }, 'Entrate, uscite e risparmio netto'),
-        el('p', { class: 'cs' }, U.conto + ', ' + y + ' · la linea tratteggiata comprende anche i giroconti, cioè quanto è cambiato davvero il saldo del conto'),
-        legenda([{ t: 'Entrate', col: 'var(--in)', bar: 1 }, { t: 'Uscite', col: 'var(--s2)', bar: 1 }, { t: 'Risparmio netto', col: 'var(--s1)' }, { t: 'Variazione del conto', col: 'var(--muted)', dash: 1 }]),
+        el('p', { class: 'cs' }, U.conto + ', ' + y + (conGiro ? ' · la linea tratteggiata comprende anche i giroconti, cioè quanto è cambiato davvero il saldo del conto'
+          : ' · nessun giroconto su questo conto nell\'anno, quindi la variazione del conto coincide con il risparmio netto')),
+        legenda([{ t: 'Entrate', col: 'var(--in)', bar: 1 }, { t: 'Uscite', col: 'var(--s2)', bar: 1 }, { t: 'Risparmio netto', col: 'var(--s1)' }].concat(conGiro ? [{ t: 'Variazione del conto', col: 'var(--muted)', dash: 1 }] : [])),
         chartBox('anCf', true)),
       card('', el('p', { class: 'ct' }, 'Mese per mese'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
         el('thead', null, el('tr', null, ['Mese', 'Entrate', 'Uscite', 'Risparmio', 'Giroconti', 'Variazione'].map(h => el('th', null, h)))),
@@ -1766,8 +1786,8 @@ function anCashFlow() {
       Object.assign({ label: 'Entrate', data: mesi.map(k => r2(M[k].e)), backgroundColor: css('--in'), order: 2 }, barOpts),
       Object.assign({ label: 'Uscite', data: mesi.map(k => r2(M[k].u)), backgroundColor: css('--s2'), order: 2 }, barOpts),
       lineDs('Risparmio netto', mesi.map(k => r2(M[k].e - M[k].u)), css('--s1'), { order: 1, pointRadius: 3 }),
-      lineDs('Variazione del conto', mesi.map(k => r2(M[k].e - M[k].u + M[k].gi - M[k].go)), css('--muted'), { order: 0, borderDash: [5, 4] })
-    ] },
+      conGiro ? lineDs('Variazione del conto', mesi.map(k => r2(M[k].e - M[k].u + M[k].gi - M[k].go)), css('--muted'), { order: 0, borderDash: [5, 4], pointRadius: 2 }) : null
+    ].filter(Boolean) },
     options: optsIndex()
   });
 }
@@ -1841,7 +1861,8 @@ function eFissa(fig, pad) {
   return { fissa: pad === 'Abbonamenti' || /fisso|fissa|canone|affitto|mutuo|assicuraz|bollett|condominio|psicolog|telefon|internet|palestra/i.test(fig), auto: true };
 }
 function anFisse() {
-  const ops = anOps(), fine = anMeseCompleto(), mesi = Array.from({ length: 12 }, (_, i) => fine - 11 + i), set = new Set(mesi);
+  fill($('anFiltri'), [selPeriodo('perFisse', [12, 24])]);
+  const ops = anOps(), per = S.anUi.perFisse, mesi = mesiPeriodo(per), set = new Set(mesi), np = nomePeriodo(per);
   const usc = ops.filter(o => o.imp < 0 && spesa(o) && set.has(o.k));
   const M = {}; mesi.forEach(k => { M[k] = { f: 0, v: 0 }; });
   const perFig = {};
@@ -1856,12 +1877,12 @@ function anFisse() {
   const righe = Object.values(perFig).sort((a, b) => a.pad.localeCompare(b.pad) || b.tot - a.tot);
   fill($('anBody'), [
     el('div', { class: 'kpis' },
-      kpi('Spese fisse', eur0(totF / attivi) + '/mese', eur0(totF) + ' negli ultimi 12 mesi', 'var(--s1)'),
-      kpi('Spese variabili', eur0(totV / attivi) + '/mese', eur0(totV) + ' negli ultimi 12 mesi', 'var(--s2)'),
+      kpi('Spese fisse', eur0(totF / attivi) + '/mese', eur0(totF) + ' · ' + np, 'var(--s1)'),
+      kpi('Spese variabili', eur0(totV / attivi) + '/mese', eur0(totV) + ' · ' + np, 'var(--s2)'),
       kpi('Quota fissa', (totF + totV) ? Math.round(totF / (totF + totV) * 100) + '%' : '—', 'delle uscite'),
       kpi('Costo per vivere', eur0((totF + totV) / attivi) + '/mese', 'media di fisse + variabili')),
     el('div', { class: 'an-grid' },
-      card('', el('p', { class: 'ct' }, 'Fisse e variabili, mese per mese'), el('p', { class: 'cs' }, 'Ultimi 12 mesi completi · ' + notaEscluse()),
+      card('', el('p', { class: 'ct' }, 'Fisse e variabili, mese per mese'), el('p', { class: 'cs' }, np[0].toUpperCase() + np.slice(1) + ' · ' + notaEscluse()),
         legenda([{ t: 'Fisse', col: 'var(--s1)', bar: 1 }, { t: 'Variabili', col: 'var(--s2)', bar: 1 }]), chartBox('anFisse')),
       card('', el('p', { class: 'ct' }, 'Quali spese sono fisse?'),
         el('p', { class: 'cs' }, 'Proposta automatica per abbonamenti, canoni, affitto, bollette e simili: cambiala toccando Fissa o Variabile. La scelta viene salvata.'),
@@ -1869,11 +1890,11 @@ function anFisse() {
           const c = eFissa(r.fig, r.pad);
           const salva = async val => { try { await anSalva('fissa', r.fig, val); renderAn(); } catch (e) { toast('Errore: ' + e.message, true); } };
           return el('div', { class: 'class-row' },
-            el('div', { class: 'n' }, r.fig, el('small', null, r.pad + ' · ' + eur0(r.tot) + ' in 12 mesi' + (c.auto ? ' · proposta automatica' : ''))),
+            el('div', { class: 'n' }, r.fig, el('small', null, r.pad + ' · ' + eur0(r.tot) + ' nel periodo' + (c.auto ? ' · proposta automatica' : ''))),
             el('div', { class: 'seg' },
               el('button', { type: 'button', class: 'fx' + (c.fissa ? ' on' : ''), onclick: () => salva(1) }, 'Fissa'),
               el('button', { type: 'button', class: 'vr' + (!c.fissa ? ' on' : ''), onclick: () => salva(0) }, 'Variabile')));
-        }) : el('div', { class: 'note' }, 'Nessuna uscita negli ultimi 12 mesi')))
+        }) : el('div', { class: 'note' }, 'Nessuna uscita nel periodo')))
   ]);
   makeChart('anFisse', { type: 'bar', data: { labels: mesi.map(k => etichettaMese(k)), datasets: [
     Object.assign({ label: 'Fisse', data: mesi.map(k => Math.round(M[k].f * 100) / 100), backgroundColor: css('--s1') }, barOpts),
@@ -1919,132 +1940,164 @@ function anRicorrenti() {
 
 /* 5 ─ Andamento di una categoria ──────────────────────────────────── */
 function anCategoria() {
-  const U = S.anUi, ops = anOps(), fine = anMeseCompleto();
+  const U = S.anUi, ops = anOps(), fineC = anMeseCompleto();
   const padri = {};
   ops.forEach(o => { (padri[o.pad] = padri[o.pad] || new Set()).add(o.fig); });
   const lista = Object.keys(padri).sort((a, b) => a.localeCompare(b));
   if (!U.cat) { // di partenza: la categoria padre con più uscite negli ultimi 12 mesi
-    const t = {}; ops.filter(o => o.imp < 0 && spesa(o) && o.k > fine - 12).forEach(o => { t[o.pad] = (t[o.pad] || 0) - o.imp; });
+    const t = {}; ops.filter(o => o.imp < 0 && spesa(o) && o.k > fineC - 12).forEach(o => { t[o.pad] = (t[o.pad] || 0) - o.imp; });
     U.cat = 'P:' + (Object.keys(t).sort((a, b) => t[b] - t[a])[0] || lista[0]);
   }
   const selCat = el('select', { class: 'sel', 'aria-label': 'Categoria' }, lista.map(p => el('optgroup', { label: p },
     el('option', { value: 'P:' + p }, 'Tutta ' + p), [...padri[p]].sort().map(f => el('option', { value: 'F:' + f }, f)))));
   selCat.value = U.cat; selCat.onchange = () => { U.cat = selCat.value; renderAn(); };
-  fill($('anFiltri'), [selCat]);
+  fill($('anFiltri'), [selCat, selPeriodo('perCat', [24, 12])]);
+  const per = U.perCat, anno = per[0] !== 'u';
   const [tipo, nome] = [U.cat.slice(0, 1), U.cat.slice(2)];
   const mine = ops.filter(o => tipo === 'P' ? o.pad === nome : o.fig === nome);
-  const netto = mine.reduce((t, o) => t + o.imp, 0), entrata = netto > 0;
-  const val = o => entrata ? o.imp : -o.imp;
-  const M = {}; mine.forEach(o => { M[o.k] = (M[o.k] || 0) + val(o); });
-  const mesi = Array.from({ length: 24 }, (_, i) => fine - 23 + i);
-  const serie = mesi.map(k => Math.round((M[k] || 0) * 100) / 100);
-  const mobile = mesi.map((k, i) => i < 2 ? null : Math.round((serie[i] + serie[i - 1] + serie[i - 2]) / 3 * 100) / 100);
-  const ult12 = serie.slice(-12), prec12 = serie.slice(0, 12);
-  const s12 = ult12.reduce((t, x) => t + x, 0), sp12 = prec12.reduce((t, x) => t + x, 0);
-  const ultimo = serie[serie.length - 1], annoPrima = serie[serie.length - 13];
+  const entrata = mine.reduce((t, o) => t + o.imp, 0) > 0;
+  const M = {}; mine.forEach(o => { M[o.k] = (M[o.k] || 0) + (entrata ? o.imp : -o.imp); });
+  const v = k => Math.round((M[k] || 0) * 100) / 100;
+  const mesi = mesiPeriodo(per);
+  const serie = mesi.map(v), prima = mesi.map(k => v(k - 12));
+  const mobile = mesi.map(k => Math.round((v(k) + v(k - 1) + v(k - 2)) / 3 * 100) / 100);
+  const tot = serie.reduce((t, x) => t + x, 0), totPrima = prima.reduce((t, x) => t + x, 0);
+  const ult = mesi[mesi.length - 1];
   const col = entrata ? css('--in') : css('--s2');
+  const np = nomePeriodo(per);
   fill($('anBody'), [
     el('div', { class: 'kpis' },
-      kpi('Media mensile', eur0(s12 / 12), 'ultimi 12 mesi', entrata ? 'var(--in)' : 'var(--s2)'),
-      kpi('Totale 12 mesi', eur0(s12), sp12 ? pct((s12 - sp12) / sp12 * 100, 0) + ' rispetto ai 12 mesi prima' : ''),
-      kpi(etichettaMese(fine), eur0(ultimo), 'ultimo mese completo'),
-      kpi('Un anno prima', eur0(annoPrima), annoPrima ? pct((ultimo - annoPrima) / annoPrima * 100, 0) + ' di variazione' : '')),
+      kpi('Media mensile', eur0(tot / mesi.length), np, entrata ? 'var(--in)' : 'var(--s2)'),
+      kpi('Totale', eur0(tot), totPrima ? pct((tot - totPrima) / totPrima * 100, 0) + ' rispetto agli stessi mesi un anno prima' : np),
+      kpi(MESI_LUNGHI[ult % 12] + ' ' + Math.floor(ult / 12), eur0(v(ult)), 'ultimo mese del periodo'),
+      kpi('Un anno prima', eur0(v(ult - 12)), v(ult - 12) ? pct((v(ult) - v(ult - 12)) / v(ult - 12) * 100, 0) + ' di variazione' : MESI_LUNGHI[ult % 12] + ' ' + (Math.floor(ult / 12) - 1))),
     el('div', { class: 'an-grid' },
-      card('', el('p', { class: 'ct' }, (tipo === 'P' ? 'Categoria ' : 'Sottocategoria ') + nome), el('p', { class: 'cs' }, (entrata ? 'Entrate' : 'Uscite') + ' degli ultimi 24 mesi, con la media degli ultimi 3 mesi'),
-        legenda([{ t: entrata ? 'Entrate del mese' : 'Uscite del mese', col: entrata ? 'var(--in)' : 'var(--s2)', bar: 1 }, { t: 'Media 3 mesi', col: 'var(--s1)' }]), chartBox('anCat')),
+      card('', el('p', { class: 'ct' }, (tipo === 'P' ? 'Categoria ' : 'Sottocategoria ') + nome),
+        el('p', { class: 'cs' }, (entrata ? 'Entrate' : 'Uscite') + ' · ' + np + ', con la media degli ultimi 3 mesi' + (anno ? ' e lo stesso mese dell\'anno prima' : '')),
+        legenda([{ t: entrata ? 'Entrate del mese' : 'Uscite del mese', col: entrata ? 'var(--in)' : 'var(--s2)', bar: 1 }, { t: 'Media 3 mesi', col: 'var(--s1)' }]
+          .concat(anno ? [{ t: String(Number(per) - 1), col: 'var(--cmpB)', dash: 1 }] : [])), chartBox('anCat')),
       card('', el('p', { class: 'ct' }, 'Confronto con l\'anno prima'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
-        el('thead', null, el('tr', null, ['Mese', 'Ultimi 12 mesi', 'Anno prima', 'Differenza'].map(h => el('th', null, h)))),
-        el('tbody', null, mesi.slice(-12).reverse().map(k => { const a = M[k] || 0, b = M[k - 12] || 0;
+        el('thead', null, el('tr', null, ['Mese', 'Importo', 'Anno prima', 'Differenza'].map(h => el('th', null, h)))),
+        el('tbody', null, mesi.slice().reverse().map(k => { const a = v(k), b = v(k - 12);
           return el('tr', null, el('td', null, MESI_LUNGHI[k % 12] + ' ' + Math.floor(k / 12)), el('td', null, eur(a)), el('td', null, eur(b)), el('td', null, (a || b) ? signed(a - b) : '—')); }))))))
   ]);
-  makeChart('anCat', { type: 'bar', data: { labels: mesi.map(k => etichettaMese(k)), datasets: [
+  makeChart('anCat', { type: 'bar', data: { labels: mesi.map(k => anno ? MESI[k % 12] : etichettaMese(k)), datasets: [
     Object.assign({ label: entrata ? 'Entrate' : 'Uscite', data: serie, backgroundColor: col, order: 2 }, barOpts),
-    lineDs('Media 3 mesi', mobile, css('--s1'), { order: 1 })] }, options: optsIndex({ beginAtZero: true }) });
+    lineDs('Media 3 mesi', mobile, css('--s1'), { order: 1 }),
+    anno ? lineDs(String(Number(per) - 1), prima, css('--cmpB'), { order: 0, borderDash: [5, 4] }) : null].filter(Boolean) }, options: optsIndex({ beginAtZero: true }) });
 }
 
 /* 6 ─ Anno su anno (cumulato) ─────────────────────────────────────── */
 function anYoY() {
-  const U = S.anUi, ops = anOps(), fine = anUltimoMese();
-  const yC = Math.floor(fine / 12), yP = yC - 1, mFine = fine % 12; // mese 0-based fino a cui confrontare
-  fill($('anFiltri'), [segEl([['uscite', 'Uscite'], ['entrate', 'Entrate'], ['risparmio', 'Risparmio']], U.metrica, x => { U.metrica = x; renderAn(); })]);
+  const U = S.anUi, ops = anOps(), oggi = anOggi(), anni = anniDati();
+  if (!U.yA || anni.indexOf(Number(U.yA)) < 0) U.yA = String(anni[0] || oggi.y);
+  if (!U.yB || anni.indexOf(Number(U.yB)) < 0 || U.yB === U.yA) U.yB = String(anni.find(y => y !== Number(U.yA)) || Number(U.yA) - 1);
+  const opz = anni.map(y => [String(y), String(y)]);
+  fill($('anFiltri'), [
+    segEl([['uscite', 'Uscite'], ['entrate', 'Entrate'], ['risparmio', 'Risparmio']], U.metrica, x => { U.metrica = x; renderAn(); }),
+    sel('anYA', opz, U.yA, x => { U.yA = x; if (U.yB === x) U.yB = U.yA === String(anni[0]) ? String(anni[1] || '') : String(anni[0]); renderAn(); }, 'Anno'),
+    el('span', { class: 'hint' }, 'contro'),
+    sel('anYB', opz, U.yB, x => { U.yB = x; renderAn(); }, 'Anno di confronto')
+  ]);
+  const yA = Number(U.yA), yB = Number(U.yB);
+  const inCorso = yA === oggi.y; // anno in corso: confronto alla stessa data
+  const mFine = inCorso ? oggi.m - 1 : 11;
   const valore = o => U.metrica === 'uscite' ? (o.imp < 0 ? -o.imp : 0) : U.metrica === 'entrate' ? (o.imp > 0 ? o.imp : 0) : o.imp;
-  // anno precedente: il mese in corso viene tagliato allo stesso giorno di oggi, per confrontare alla stessa data
-  const oggi = anOggi(), taglio = o => !(o.y === yP && o.m === oggi.m && fine === oggi.k && o.g > oggi.g);
+  const taglio = o => !(o.m - 1 > mFine || (o.m - 1 === mFine && inCorso && o.g > oggi.g));
   const mens = (y, cut) => { const a = Array(12).fill(0); ops.filter(o => o.y === y && spesa(o) && (!cut || taglio(o))).forEach(o => { a[o.m - 1] += valore(o); }); return a; };
   const cum = a => a.reduce((r, x, i) => (r.push((r[i - 1] || 0) + x), r), []).map(x => Math.round(x * 100) / 100);
-  const aC = mens(yC), aP = mens(yP, true), cC = cum(aC), cP = cum(aP), cPint = cum(mens(yP));
-  const ytdC = cC[mFine], ytdP = cP[mFine], d = ytdC - ytdP;
+  const cA = cum(mens(yA)), cBdata = cum(mens(yB, true)), cB = cum(mens(yB));
+  const totA = cA[mFine], totB = cBdata[mFine], d = totA - totB;
   const nome = { uscite: 'Uscite', entrate: 'Entrate', risparmio: 'Risparmio' }[U.metrica];
   const buono = U.metrica === 'uscite' ? d < 0 : d > 0;
+  const periodo = inCorso ? 'dal 1 gennaio al ' + oggi.g + ' ' + MESI_LUNGHI[mFine].toLowerCase() : 'tutto l\'anno';
   fill($('anBody'), [
     el('div', { class: 'kpis' },
-      kpi(nome + ' ' + yC, eur0(ytdC), 'dal 1 gennaio ' + (fine === oggi.k ? 'al ' + oggi.g + ' ' + MESI_LUNGHI[mFine].toLowerCase() : 'a fine ' + MESI_LUNGHI[mFine].toLowerCase()), 'var(--s1)'),
-      kpi(nome + ' ' + yP, eur0(ytdP), 'stesso periodo, stessa data', 'var(--cmpB)'),
-      kpi('Differenza', signed(d), ytdP ? pct(d / Math.abs(ytdP) * 100, 1) + (buono ? ' · meglio dell\'anno prima' : ' · peggio dell\'anno prima') : ''),
-      kpi(nome + ' ' + yP + ' intero', eur0(cPint[11]), 'tutto l\'anno')),
+      kpi(nome + ' ' + yA, eur0(totA), periodo, 'var(--s1)'),
+      kpi(nome + ' ' + yB, eur0(totB), inCorso ? 'stesso periodo, stessa data' : 'tutto l\'anno', 'var(--cmpB)'),
+      kpi('Differenza', signed(d), totB ? pct(d / Math.abs(totB) * 100, 1) + (buono ? ' · meglio del ' : ' · peggio del ') + yB : ''),
+      kpi(nome + ' ' + yB + ' intero', eur0(cB[11]), 'tutto l\'anno')),
     el('div', { class: 'an-grid' },
-      card('', el('p', { class: 'ct' }, nome + ' cumulate dall\'inizio dell\'anno'), el('p', { class: 'cs' }, yC + ' contro ' + yP + ' · ' + notaEscluse()),
-        legenda([{ t: String(yC), col: 'var(--s1)' }, { t: String(yP), col: 'var(--cmpB)', dash: 1 }]), chartBox('anYoy', true)))
+      card('', el('p', { class: 'ct' }, nome + ' cumulate dall\'inizio dell\'anno'), el('p', { class: 'cs' }, yA + ' contro ' + yB + ' · ' + notaEscluse()),
+        legenda([{ t: String(yA), col: 'var(--s1)' }, { t: String(yB), col: 'var(--cmpB)', dash: 1 }]), chartBox('anYoy', true)),
+      card('', el('p', { class: 'ct' }, 'Mese per mese'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
+        el('thead', null, el('tr', null, ['Mese', String(yA), String(yB), 'Differenza'].map(h => el('th', null, h)))),
+        el('tbody', null, MESI_LUNGHI.map((nm, i) => { const a = i <= mFine ? cA[i] - (cA[i - 1] || 0) : null, b = cB[i] - (cB[i - 1] || 0);
+          return el('tr', null, el('td', null, nm), el('td', null, a === null ? '—' : eur(a)), el('td', null, eur(b)), el('td', null, a === null ? '—' : signed(a - b))); }))))))
   ]);
   makeChart('anYoy', { type: 'line', data: { labels: MESI, datasets: [
-    lineDs(String(yC), cC.map((x, i) => i <= mFine ? x : null), css('--s1'), { pointRadius: 2 }),
-    lineDs(String(yP), cPint, css('--cmpB'), { borderDash: [5, 4] })] }, options: optsIndex() });
+    lineDs(String(yA), cA.map((x, i) => i <= mFine ? x : null), css('--s1'), { pointRadius: 2 }),
+    lineDs(String(yB), cB, css('--cmpB'), { borderDash: [5, 4] })] }, options: optsIndex() });
 }
 
 /* 7 ─ Stagionalità ────────────────────────────────────────────────── */
 function anStagionalita() {
-  const U = S.anUi, ops = anOps(), fine = anMeseCompleto(), yC = Math.floor(fine / 12);
+  const U = S.anUi, ops = anOps(), fineC = anMeseCompleto(), anni = anniDati();
   if (U.metrica === 'risparmio') U.metrica = 'uscite';
-  fill($('anFiltri'), [segEl([['uscite', 'Uscite'], ['entrate', 'Entrate']], U.metrica, x => { U.metrica = x; renderAn(); })]);
+  if (!U.stagAnno || anni.indexOf(Number(U.stagAnno)) < 0) U.stagAnno = String(anni[0]);
+  const yC = Number(U.stagAnno);
+  if (!U.stagMedia) U.stagMedia = anni.filter(y => y !== yC);
+  const media_ = U.stagMedia.filter(y => anni.indexOf(y) >= 0);
   const usc = U.metrica === 'uscite';
-  const per = {}; // anno -> [12]
-  ops.filter(o => spesa(o) && (usc ? o.imp < 0 : o.imp > 0)).forEach(o => { (per[o.y] = per[o.y] || Array(12).fill(0))[o.m - 1] += Math.abs(o.imp); });
-  const anniPrec = Object.keys(per).map(Number).filter(y => y < yC).sort();
-  const media = Array.from({ length: 12 }, (_, i) => { const v = anniPrec.map(y => per[y][i]).filter(x => x > 0); return v.length ? Math.round(v.reduce((t, x) => t + x, 0) / v.length * 100) / 100 : null; });
-  const corr = (per[yC] || Array(12).fill(0)).map((x, i) => i <= fine % 12 ? Math.round(x * 100) / 100 : null);
-  const valide = media.map((v, i) => [v, i]).filter(x => x[0] !== null);
-  const max = valide.sort((a, b) => b[0] - a[0])[0], min = valide[valide.length - 1];
+  fill($('anFiltri'), [
+    segEl([['uscite', 'Uscite'], ['entrate', 'Entrate']], U.metrica, x => { U.metrica = x; renderAn(); }),
+    el('span', { class: 'hint' }, 'Anno evidenziato'),
+    sel('anStagA', anni.map(y => [String(y), String(y)]), U.stagAnno, x => { U.stagAnno = x; renderAn(); }, 'Anno evidenziato'),
+    el('span', { class: 'hint' }, 'Media di'),
+    el('div', { class: 'chips' }, anni.slice().sort().map(y => chip(String(y), media_.indexOf(y) >= 0, () => {
+      U.stagMedia = media_.indexOf(y) >= 0 ? media_.filter(x => x !== y) : media_.concat(y); renderAn(); })))
+  ]);
+  const per = {}; // anno -> [12], solo mesi completi
+  ops.filter(o => o.k <= fineC && spesa(o) && (usc ? o.imp < 0 : o.imp > 0)).forEach(o => { (per[o.y] = per[o.y] || Array(12).fill(0))[o.m - 1] += Math.abs(o.imp); });
+  const media = Array.from({ length: 12 }, (_, i) => { const v = media_.map(y => (per[y] || [])[i] || 0).filter(x => x > 0); return v.length ? Math.round(v.reduce((t, x) => t + x, 0) / v.length * 100) / 100 : null; });
+  const ultimoA = Math.min(11, fineC - mk(yC, 1));
+  const corr = (per[yC] || Array(12).fill(0)).map((x, i) => i <= ultimoA ? Math.round(x * 100) / 100 : null);
+  const valide = media.map((v, i) => [v, i]).filter(x => x[0] !== null).sort((a, b) => b[0] - a[0]);
+  const max = valide[0], min = valide[valide.length - 1];
   const mm = valide.length ? valide.reduce((t, x) => t + x[0], 0) / valide.length : 0;
+  const totA = corr.reduce((t, x) => t + (x || 0), 0), nA = corr.filter(x => x !== null).length || 1;
+  const nomeMedia = media_.length ? media_.slice().sort().join(', ') : 'nessun anno';
   fill($('anBody'), [
     el('div', { class: 'kpis' },
       kpi('Mese più ' + (usc ? 'caro' : 'ricco'), max ? MESI_LUNGHI[max[1]] : '—', max ? 'in media ' + eur0(max[0]) : ''),
       kpi('Mese più ' + (usc ? 'leggero' : 'povero'), min ? MESI_LUNGHI[min[1]] : '—', min ? 'in media ' + eur0(min[0]) : ''),
-      kpi('Media mensile', eur0(mm), anniPrec.length ? 'anni ' + anniPrec.join(', ') : 'servono anni completi'),
-      kpi(MESI_LUNGHI[fine % 12] + ' ' + yC, eur0(corr[fine % 12] || 0), media[fine % 12] ? pct(((corr[fine % 12] || 0) - media[fine % 12]) / media[fine % 12] * 100, 0) + ' rispetto alla media' : '')),
+      kpi('Media mensile', eur0(mm), 'anni ' + nomeMedia, usc ? 'var(--s2)' : 'var(--in)'),
+      kpi('Media ' + yC, eur0(totA / nA), (mm ? pct((totA / nA - mm) / mm * 100, 0) + ' rispetto alla media' : '') , 'var(--s1)')),
     el('div', { class: 'an-grid' },
       card('', el('p', { class: 'ct' }, (usc ? 'Uscite' : 'Entrate') + ' medie per mese dell\'anno'),
-        el('p', { class: 'cs' }, 'Media degli anni precedenti al ' + yC + ', con il ' + yC + ' sovrapposto · ' + notaEscluse()),
-        legenda([{ t: 'Media anni precedenti', col: usc ? 'var(--s2)' : 'var(--in)', bar: 1 }, { t: String(yC), col: 'var(--s1)' }]), chartBox('anStag')))
+        el('p', { class: 'cs' }, 'Media degli anni ' + nomeMedia + ', con il ' + yC + ' sovrapposto · solo mesi completi · ' + notaEscluse()),
+        legenda([{ t: 'Media ' + nomeMedia, col: usc ? 'var(--s2)' : 'var(--in)', bar: 1 }, { t: String(yC), col: 'var(--s1)' }]), chartBox('anStag')))
   ]);
   makeChart('anStag', { type: 'bar', data: { labels: MESI, datasets: [
-    Object.assign({ label: 'Media anni precedenti', data: media, backgroundColor: usc ? css('--s2') : css('--in'), order: 2 }, barOpts),
+    Object.assign({ label: 'Media', data: media, backgroundColor: usc ? css('--s2') : css('--in'), order: 2 }, barOpts),
     lineDs(String(yC), corr, css('--s1'), { order: 1, pointRadius: 3 })] }, options: optsIndex({ beginAtZero: true }) });
 }
 
 /* 8 ─ Tasso di risparmio ──────────────────────────────────────────── */
 function anTasso() {
-  const ops = anOps(), fine = anMeseCompleto();
+  fill($('anFiltri'), [selPeriodo('perTasso', [24, 12])]);
+  const ops = anOps(), per = S.anUi.perTasso;
   const E = {}, Us = {};
   ops.filter(spesa).forEach(o => { if (o.imp > 0) E[o.k] = (E[o.k] || 0) + o.imp; else Us[o.k] = (Us[o.k] || 0) - o.imp; });
-  const mesi = Array.from({ length: 24 }, (_, i) => fine - 23 + i);
+  const mesi = mesiPeriodo(per), fine = mesi[mesi.length - 1], anno = per[0] !== 'u';
   const tasso = k => (E[k] ? (E[k] - (Us[k] || 0)) / E[k] * 100 : null);
   const finestra = (k, n) => { let e = 0, u = 0; for (let j = k - n + 1; j <= k; j++) { e += E[j] || 0; u += Us[j] || 0; } return e ? (e - u) / e * 100 : null; };
   const r1 = x => x === null ? null : Math.round(x * 10) / 10;
   const mensile = mesi.map(k => r1(tasso(k))), m12 = mesi.map(k => r1(finestra(k, 12)));
-  const valid = mesi.map((k, i) => [mensile[i], k]).filter(x => x[0] !== null).slice(-12);
+  const valid = mesi.map((k, i) => [mensile[i], k]).filter(x => x[0] !== null);
   const best = valid.slice().sort((a, b) => b[0] - a[0])[0], worst = valid.slice().sort((a, b) => a[0] - b[0])[0];
   const fmtP = x => x === null || x === undefined ? '—' : x.toLocaleString('it-IT', { maximumFractionDigits: 1 }) + '%';
   fill($('anBody'), [
     el('div', { class: 'kpis' },
-      kpi(etichettaMese(fine), fmtP(mensile[mensile.length - 1]), 'ultimo mese completo'),
+      kpi(anno ? 'Anno ' + per : etichettaMese(fine), anno ? fmtP(r1(finestra(fine, mesi.length))) : fmtP(mensile[mensile.length - 1]), anno ? 'risparmio sulle entrate dell\'anno' : 'ultimo mese completo'),
       kpi('Ultimi 12 mesi', fmtP(m12[m12.length - 1]), 'risparmio sulle entrate', 'var(--s1)'),
       kpi('Mese migliore', best ? fmtP(best[0]) : '—', best ? MESI_LUNGHI[best[1] % 12] + ' ' + Math.floor(best[1] / 12) : ''),
       kpi('Mese peggiore', worst ? fmtP(worst[0]) : '—', worst ? MESI_LUNGHI[worst[1] % 12] + ' ' + Math.floor(worst[1] / 12) : '')),
     el('div', { class: 'an-grid' },
-      card('', el('p', { class: 'ct' }, 'Tasso di risparmio'), el('p', { class: 'cs' }, '(Entrate − uscite) / entrate, mese per mese e sugli ultimi 12 mesi · ' + notaEscluse()),
+      card('', el('p', { class: 'ct' }, 'Tasso di risparmio'), el('p', { class: 'cs' }, '(Entrate − uscite) / entrate · ' + nomePeriodo(per) + ' · la linea è calcolata sempre sui 12 mesi precedenti · ' + notaEscluse()),
         legenda([{ t: 'Mese (verde se risparmi, arancione se no)', col: 'var(--in)', bar: 1 }, { t: 'Ultimi 12 mesi', col: 'var(--s1)' }]), chartBox('anTasso')))
   ]);
-  makeChart('anTasso', { type: 'bar', data: { labels: mesi.map(k => etichettaMese(k)), datasets: [
+  makeChart('anTasso', { type: 'bar', data: { labels: mesi.map(k => anno ? MESI[k % 12] : etichettaMese(k)), datasets: [
     Object.assign({ label: 'Mese', data: mensile, backgroundColor: mensile.map(v => v !== null && v < 0 ? css('--s2') : css('--in')), order: 2 }, barOpts),
     lineDs('Ultimi 12 mesi', m12, css('--s1'), { order: 1 })] },
     options: { interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: { grid: { color: css('--grid'), drawTicks: false }, border: { display: false },
@@ -2109,30 +2162,57 @@ function anProiezione() {
   const ops = anOps(), oggi = anOggi();
   const usc = ops.filter(o => o.imp < 0 && spesa(o));
   const giorniMese = new Date(oggi.y, oggi.m, 0).getDate();
-  const cumGiorni = (k, nGiorni) => { const a = Array(nGiorni).fill(0); usc.filter(o => o.k === k).forEach(o => { a[Math.min(o.g, nGiorni) - 1] -= o.imp; }); for (let i = 1; i < nGiorni; i++) a[i] += a[i - 1]; return a; };
-  const questo = cumGiorni(oggi.k, giorniMese);
+  const r2 = x => Math.round(x * 100) / 100;
+  const perGiorno = (k, n) => { const a = Array(n).fill(0); usc.filter(o => o.k === k).forEach(o => { a[Math.min(o.g, n) - 1] -= o.imp; }); return a; };
+  const cumula = a => a.reduce((r, x, i) => (r.push((r[i - 1] || 0) + x), r), []);
+  const giornoQ = perGiorno(oggi.k, giorniMese), questo = cumula(giornoQ);
   const prec = Array.from({ length: 6 }, (_, i) => oggi.k - 1 - i).filter(k => usc.some(o => o.k === k));
-  const curve = prec.map(k => { const n = new Date(Math.floor(k / 12), k % 12 + 1, 0).getDate(); const c = cumGiorni(k, n); return Array.from({ length: giorniMese }, (_, i) => c[Math.min(i, n - 1)]); });
+  const curve = prec.map(k => { const n = new Date(Math.floor(k / 12), k % 12 + 1, 0).getDate(); const c = cumula(perGiorno(k, n)); return Array.from({ length: giorniMese }, (_, i) => c[Math.min(i, n - 1)]); });
   const media = Array.from({ length: giorniMese }, (_, i) => curve.length ? curve.reduce((t, c) => t + c[i], 0) / curve.length : 0);
   const finora = questo[oggi.g - 1], mediaOggi = media[oggi.g - 1], mediaFine = media[giorniMese - 1];
-  const proiezione = curve.length ? finora + Math.max(0, mediaFine - mediaOggi) : finora / oggi.g * giorniMese;
+  // stima: dopo oggi si aggiunge quanto in media si spende in quei giorni (oppure il ritmo attuale se non ci sono mesi precedenti)
+  const stima = Array.from({ length: giorniMese }, (_, i) => i < oggi.g - 1 ? null :
+    curve.length ? finora + Math.max(0, media[i] - mediaOggi) : finora / oggi.g * (i + 1));
+  const proiezione = stima[giorniMese - 1];
   const entrate = ops.filter(o => o.k === oggi.k && o.imp > 0 && spesa(o)).reduce((t, o) => t + o.imp, 0);
-  const vuoto = finora === 0;
+  const opsMese = usc.filter(o => o.k === oggi.k).sort((a, b) => b.d.localeCompare(a.d) || a.imp - b.imp);
+  const nomeM = MESI_LUNGHI[oggi.m - 1];
   fill($('anBody'), [
     el('div', { class: 'kpis' },
-      kpi('Speso finora', eur0(finora), MESI_LUNGHI[oggi.m - 1] + ' · giorno ' + oggi.g + ' di ' + giorniMese, 'var(--s1)'),
+      kpi('Speso finora', eur0(finora), nomeM + ' · giorno ' + oggi.g + ' di ' + giorniMese, 'var(--s1)'),
       kpi('Stima a fine mese', eur0(proiezione), curve.length ? 'speso finora + quanto spendi di solito nei giorni restanti' : 'al ritmo attuale'),
       kpi('Media mensile', eur0(mediaFine), prec.length ? 'ultimi ' + prec.length + ' mesi' : 'nessun mese precedente', 'var(--cmpB)'),
-      kpi('Alla stessa data', mediaOggi ? pct((finora - mediaOggi) / mediaOggi * 100, 0) : '—', 'rispetto alla media del giorno ' + oggi.g)),
-    vuoto ? el('div', { class: 'warn', style: 'margin-top:12px' }, 'Nessuna uscita registrata finora in ' + MESI_LUNGHI[oggi.m - 1].toLowerCase() + ': la stima diventa utile man mano che inserisci o importi le operazioni del mese.') : null,
-    el('div', { class: 'an-grid' },
-      card('', el('p', { class: 'ct' }, 'Uscite cumulate nel mese'), el('p', { class: 'cs' }, 'Questo mese giorno per giorno, contro la media degli ultimi mesi · ' + notaEscluse()),
-        legenda([{ t: MESI_LUNGHI[oggi.m - 1], col: 'var(--s1)' }, { t: 'Media mesi precedenti', col: 'var(--cmpB)', dash: 1 }]), chartBox('anProj', true)),
-      entrate ? el('p', { class: 'note' }, 'Entrate del mese finora: ' + eur0(entrate) + ' · risparmio stimato a fine mese: ' + signed(entrate - proiezione) + ' (se non arrivano altre entrate).') : null)
+      kpi('Alla stessa data', mediaOggi ? pct((finora - mediaOggi) / mediaOggi * 100, 0) : '—', 'rispetto alla media al giorno ' + oggi.g)),
+    finora === 0 ? el('div', { class: 'warn', style: 'margin-top:12px' }, 'Nessuna uscita registrata finora in ' + nomeM.toLowerCase() + ': la stima diventa utile man mano che inserisci o importi le operazioni del mese.') : null,
+    el('div', { class: 'an-grid two' },
+      card('span2', el('p', { class: 'ct' }, 'Uscite cumulate nel mese'), el('p', { class: 'cs' }, 'Reale fino a oggi, stima fino a fine mese, contro la media degli ultimi mesi · ' + notaEscluse()),
+        legenda([{ t: 'Reale', col: 'var(--s1)' }, { t: 'Stima', col: 'var(--s1)', dash: 1 }, { t: 'Media mesi precedenti', col: 'var(--cmpB)', dash: 1 }]), chartBox('anProj', true),
+        entrate ? el('p', { class: 'note' }, 'Entrate del mese finora: ' + eur0(entrate) + ' · risparmio stimato a fine mese: ' + signed(entrate - proiezione) + ' (se non arrivano altre entrate).') : null),
+      card('', el('p', { class: 'ct' }, 'Dati reali: uscite di ' + nomeM.toLowerCase()),
+        el('p', { class: 'cs' }, opsMese.length + (opsMese.length === 1 ? ' operazione' : ' operazioni') + ' · totale ' + eur(finora)),
+        opsMese.length ? opsMese.map(o => el('div', { class: 'gc-item' }, el('div', { class: 'n' }, o.desc || o.fig), el('div', { class: 'v' }, eur(-o.imp)),
+          el('div', { class: 'd' }, fmtD(o.d) + ' · ' + o.pad + ' › ' + o.fig + ' · ' + o.conto))) : el('div', { class: 'note' }, 'Nessuna uscita questo mese.')),
+      card('', el('p', { class: 'ct' }, 'Dati della previsione: mesi usati per la media'),
+        el('p', { class: 'cs' }, 'Per ogni mese: quanto avevi speso entro il giorno ' + oggi.g + ' e in tutto il mese. La stima aggiunge allo speso di oggi la differenza media (' + eur0(Math.max(0, mediaFine - mediaOggi)) + ').'),
+        prec.length ? el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
+          el('thead', null, el('tr', null, ['Mese', 'Entro il ' + oggi.g, 'Tutto il mese', 'Resto del mese'].map(h => el('th', null, h)))),
+          el('tbody', null, prec.map((k, i) => { const c = curve[i], a = c[oggi.g - 1], b = c[giorniMese - 1];
+              return el('tr', null, el('td', null, MESI_LUNGHI[k % 12] + ' ' + Math.floor(k / 12)), el('td', null, eur(a)), el('td', null, eur(b)), el('td', null, eur(b - a))); }),
+            el('tr', null, el('td', null, el('b', null, 'Media')), el('td', null, el('b', null, eur(mediaOggi))), el('td', null, el('b', null, eur(mediaFine))), el('td', null, el('b', null, eur(mediaFine - mediaOggi)))))))
+          : el('div', { class: 'note' }, 'Nessun mese precedente: la stima usa il ritmo di spesa di questo mese.')),
+      card('span2', el('p', { class: 'ct' }, 'Giorno per giorno'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
+        el('thead', null, el('tr', null, ['Giorno', 'Speso nel giorno', 'Reale cumulato', 'Stima cumulata', 'Media cumulata'].map(h => el('th', null, h)))),
+        el('tbody', null, Array.from({ length: giorniMese }, (_, i) => el('tr', { style: i === oggi.g - 1 ? 'font-weight:700' : '' },
+          el('td', null, (i + 1) + (i === oggi.g - 1 ? ' (oggi)' : '')),
+          el('td', null, i < oggi.g ? eur(giornoQ[i]) : '—'),
+          el('td', null, i < oggi.g ? eur(questo[i]) : '—'),
+          el('td', null, stima[i] === null ? '—' : eur(stima[i])),
+          el('td', null, eur(media[i])))))))))
   ]);
   makeChart('anProj', { type: 'line', data: { labels: Array.from({ length: giorniMese }, (_, i) => String(i + 1)), datasets: [
-    lineDs(MESI_LUNGHI[oggi.m - 1], questo.map((x, i) => i < oggi.g ? Math.round(x * 100) / 100 : null), css('--s1'), { tension: 0, stepped: false }),
-    lineDs('Media mesi precedenti', media.map(x => Math.round(x * 100) / 100), css('--cmpB'), { borderDash: [5, 4] })] },
+    lineDs('Reale', questo.map((x, i) => i < oggi.g ? r2(x) : null), css('--s1'), { tension: 0 }),
+    lineDs('Stima', stima.map(x => x === null ? null : r2(x)), css('--s1'), { borderDash: [3, 4], tension: 0 }),
+    lineDs('Media mesi precedenti', media.map(r2), css('--cmpB'), { borderDash: [5, 4] })] },
     options: Object.assign(optsIndex({ beginAtZero: true }), { plugins: { tooltip: { callbacks: { title: it => 'Giorno ' + it[0].label, label: ttEur.callbacks.label } } } }) });
 }
 
