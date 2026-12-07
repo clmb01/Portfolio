@@ -331,12 +331,13 @@ $('save').onclick = async () => {
     categoria: F.cat, descrizione: $('desc').value.trim(), extra: $('extra').value.trim()
   };
   F.busy = true; $('save').textContent = 'Salvataggio…'; validate();
+  if (S.edit) { await salvaModifica(payload); return; }
   try {
     const r = await api('add', { data: payload });
     toast('Salvata #' + r.id + ' · ' + eur(payload.importo));
     S.cfg.recent = r.recent;
     afterSave(payload);
-    S.stats = null; store.del('stats'); loadStatsSoon();
+    datiCambiati();
   } catch (e) {
     if (e instanceof NetError) {
       const q = store.get('queue', []); q.push(payload); store.set('queue', q);
@@ -347,6 +348,60 @@ $('save').onclick = async () => {
     F.busy = false; $('save').textContent = 'Salva operazione'; validate();
   }
 };
+/* ---- Modifica di un'operazione ---- */
+S.edit = null; // { row, id } dell'operazione in modifica
+function datiCambiati() { // grafici e analisi si ricaricano alla prossima apertura
+  S.stats = null; store.del('stats'); loadStatsSoon();
+  if (S.an) S.an.ts = 0;
+}
+const isoDa = r => r.iso || (/^(\d{2})\/(\d{2})\/(\d{4})$/.test(r.data) ? r.data.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1') : '');
+function startEdit(r) {
+  if (S.view !== 'ins') go('ins');
+  S.edit = { row: r.row, id: r.id };
+  const F = S.form;
+  setSign(r.importo < 0 ? -1 : 1, true);
+  $('amount').value = Math.abs(r.importo).toFixed(2).replace('.', ',');
+  $('desc').value = r.desc || '';
+  $('extra').value = r.extra || '';
+  if (r.extra) $('extra').closest('details').open = true;
+  if (padreOf[r.cat]) setCategory(r.cat); else { F.cat = r.cat; F.padre = r.padre || padreOf[r.cat] || ''; renderCats(); }
+  if (S.cfg.conti.indexOf(r.conto) >= 0) setConto(r.conto);
+  const d = isoDa(r); if (d) { $('date').value = d; renderDateChips(); }
+  F.descToccata = true;
+  $('editTxt').textContent = 'Stai modificando l\'operazione #' + r.id;
+  $('editBar').classList.remove('hidden');
+  $('save').textContent = 'Salva modifiche';
+  renderRecent(); validate();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function endEdit(reset) {
+  S.edit = null;
+  $('editBar').classList.add('hidden');
+  $('save').textContent = 'Salva operazione';
+  if (reset) {
+    $('amount').value = ''; $('desc').value = ''; $('extra').value = '';
+    S.form.cat = null; S.form.padre = null; S.form.signTouched = false; S.form.descToccata = false;
+    setSign(-1, false); setDate(0); renderCats();
+  }
+  renderRecent(); validate();
+}
+$('editCancel').onclick = () => endEdit(true);
+async function salvaModifica(payload) {
+  const F = S.form, ed = S.edit;
+  try {
+    const r = await api('update', { row: ed.row, id: ed.id, data: payload });
+    S.cfg.recent = r.recent; store.set('init', S.cfg);
+    toast('Modificata #' + ed.id + ' · ' + eur(payload.importo));
+    F.busy = false;
+    endEdit(true);
+    datiCambiati();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) {
+    toast(e instanceof NetError ? 'Sei offline: per modificare un\'operazione serve la rete' : 'Errore: ' + e.message, true);
+    F.busy = false; $('save').textContent = 'Salva modifiche'; validate();
+  }
+}
+
 function afterSave(p) {
   store.set('conto', p.conto);
   if (p.descrizione && !S.cfg.suggestions.some(s => s.d.toLowerCase() === p.descrizione.toLowerCase())) {
@@ -423,11 +478,17 @@ function renderRecent() {
   if (!lista.length) { fill(box, [el('div', { class: 'note' }, F.conto === 'tutti' ? 'Nessuna operazione' : 'Nessuna operazione recente su ' + F.conto)]); return; }
   fill(box, lista.map(r => {
     const del = el('button', { class: 'del' }, 'Elimina');
-    del.onclick = () => askDelete(del, r);
-    return el('div', { class: 'item' },
+    del.onclick = e => { e.stopPropagation(); askDelete(del, r); };
+    const ed = el('button', { class: 'edit-btn', title: 'Modifica', 'aria-label': 'Modifica operazione #' + r.id });
+    ed.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
+    ed.onclick = e => { e.stopPropagation(); startEdit(r); };
+    const inModifica = S.edit && String(S.edit.id) === String(r.id);
+    const it = el('div', { class: 'item click' + (inModifica ? ' editing' : ''), title: 'Tocca per modificare' },
       el('span', { class: 'dot', style: 'background:' + (r.importo < 0 ? 'var(--s2)' : 'var(--in)') }),
       el('div', { class: 'm' }, el('div', { class: 'd' }, r.desc || r.cat), el('div', { class: 's' }, r.data + ' · ' + r.cat + ' · ' + r.conto)),
-      el('div', { class: 'a' }, eur(r.importo)), del);
+      el('div', { class: 'a' }, eur(r.importo)), ed, del);
+    it.onclick = () => startEdit(r);
+    return it;
   }));
 }
 async function askDelete(btn, r) {
@@ -439,8 +500,10 @@ async function askDelete(btn, r) {
   btn.disabled = true; btn.textContent = '…';
   try {
     const res = await api('delete', { row: r.row, id: r.id });
-    S.cfg.recent = res.recent; store.set('init', S.cfg); renderRecent();
-    toast('Eliminata #' + r.id); loadStatsSoon();
+    S.cfg.recent = res.recent; store.set('init', S.cfg);
+    if (S.edit && String(S.edit.id) === String(r.id)) endEdit(true); // eliminata quella in modifica
+    renderRecent();
+    toast('Eliminata #' + r.id); datiCambiati();
   } catch (e) { toast('Errore: ' + e.message, true); renderRecent(); }
 }
 
