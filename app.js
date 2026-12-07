@@ -57,17 +57,25 @@ class NetError extends Error {}
 async function api(action, extra) {
   const s = store.get('cfg', null);
   if (!s) throw new Error('App non collegata');
-  let res;
+  if (!navigator.onLine) { setNet(false); throw new NetError('Nessuna connessione'); } // inutile aspettare
+  // tempo massimo: oltre, la rete viene considerata assente (le operazioni finiscono nella coda offline)
+  const ms = /^import/.test(action) ? 150000 : 60000;
+  const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), ms);
+  let res, j;
   try {
-    res = await fetch(s.url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(Object.assign({ key: s.key, action }, extra || {}))
-    });
-  } catch (e) { setNet(false); throw new NetError('Nessuna connessione'); }
-  if (!res.ok) throw new Error('Errore server (' + res.status + ')');
-  let j;
-  try { j = await res.json(); } catch (e) { throw new Error('Risposta non valida: controlla l\'URL e che l\'App web sia pubblicata con accesso "Chiunque"'); }
+    try {
+      res = await fetch(s.url, {
+        method: 'POST', signal: ctrl.signal,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(Object.assign({ key: s.key, action }, extra || {}))
+      });
+    } catch (e) { setNet(false); throw new NetError(e.name === 'AbortError' ? 'La rete non risponde' : 'Nessuna connessione'); }
+    if (!res.ok) throw new Error('Errore server (' + res.status + ')');
+    try { j = await res.json(); } catch (e) {
+      if (e.name === 'AbortError') { setNet(false); throw new NetError('La rete non risponde'); }
+      throw new Error('Risposta non valida: controlla l\'URL e che l\'App web sia pubblicata con accesso "Chiunque"');
+    }
+  } finally { clearTimeout(timer); }
   setNet(true, !!j.ok); // il server ha risposto: online; sync riuscita solo se la risposta è valida
   if (!j.ok) throw new Error(j.error || 'Errore');
   return j;
@@ -332,17 +340,19 @@ $('save').onclick = async () => {
   };
   F.busy = true; $('save').textContent = 'Salvataggio…'; validate();
   if (S.edit) { await salvaModifica(payload); return; }
+  const cid = nuovoCid();
   try {
-    const r = await api('add', { data: payload });
+    if (codaAttiva()) throw new NetError('in coda'); // c'è già qualcosa in attesa: mantengo l'ordine
+    const r = await api('add', { data: payload, cid });
     toast('Salvata #' + r.id + ' · ' + eur(payload.importo));
     S.cfg.recent = r.recent;
     afterSave(payload);
     datiCambiati();
   } catch (e) {
     if (e instanceof NetError) {
-      const q = store.get('queue', []); q.push(payload); store.set('queue', q);
-      toast('Sei offline: salvata sul telefono, la invio appena torna la rete');
-      afterSave(payload); renderPending();
+      accoda({ t: 'add', cid, data: payload });
+      toast(msgCoda(e, 'Salvata'));
+      afterSave(payload);
     } else toast('Errore: ' + e.message, true);
   } finally {
     F.busy = false; $('save').textContent = 'Salva operazione'; validate();
@@ -357,7 +367,7 @@ function datiCambiati() { // grafici e analisi si ricaricano alla prossima apert
 const isoDa = r => r.iso || (/^(\d{2})\/(\d{2})\/(\d{4})$/.test(r.data) ? r.data.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1') : '');
 function startEdit(r) {
   if (S.view !== 'ins') go('ins');
-  S.edit = { row: r.row, id: r.id };
+  S.edit = r.cid ? { cid: r.cid } : { row: r.row, id: r.id };
   const F = S.form;
   setSign(r.importo < 0 ? -1 : 1, true);
   $('amount').value = Math.abs(r.importo).toFixed(2).replace('.', ',');
@@ -368,7 +378,7 @@ function startEdit(r) {
   if (S.cfg.conti.indexOf(r.conto) >= 0) setConto(r.conto);
   const d = isoDa(r); if (d) { $('date').value = d; renderDateChips(); }
   F.descToccata = true;
-  $('editTxt').textContent = 'Stai modificando l\'operazione #' + r.id;
+  $('editTxt').textContent = r.cid ? 'Stai modificando un\'operazione non ancora inviata' : 'Stai modificando l\'operazione #' + r.id;
   $('editBar').classList.remove('hidden');
   $('save').textContent = 'Salva modifiche';
   renderRecent(); validate();
@@ -388,17 +398,23 @@ function endEdit(reset) {
 $('editCancel').onclick = () => endEdit(true);
 async function salvaModifica(payload) {
   const F = S.form, ed = S.edit;
+  const fine = msg => { toast(msg); F.busy = false; endEdit(true); renderPending(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  if (ed.cid) { // operazione nuova non ancora inviata: cambio direttamente quella in coda
+    const q = leggiCoda(), it = q.find(x => x.t === 'add' && x.cid === ed.cid);
+    if (it) { it.data = payload; it.err = null; scriviCoda(q); }
+    fine('Modificata sul telefono · ' + eur(payload.importo)); return;
+  }
   try {
+    if (codaAttiva()) throw new NetError('in coda');
     const r = await api('update', { row: ed.row, id: ed.id, data: payload });
     S.cfg.recent = r.recent; store.set('init', S.cfg);
-    toast('Modificata #' + ed.id + ' · ' + eur(payload.importo));
-    F.busy = false;
-    endEdit(true);
+    fine('Modificata #' + ed.id + ' · ' + eur(payload.importo));
     datiCambiati();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (e) {
-    toast(e instanceof NetError ? 'Sei offline: per modificare un\'operazione serve la rete' : 'Errore: ' + e.message, true);
-    F.busy = false; $('save').textContent = 'Salva modifiche'; validate();
+    if (e instanceof NetError) {
+      accoda({ t: 'update', id: ed.id, row: ed.row, data: payload });
+      fine(msgCoda(e, 'Modifica di #' + ed.id + ' salvata'));
+    } else { toast('Errore: ' + e.message, true); F.busy = false; $('save').textContent = 'Salva modifiche'; validate(); }
   }
 }
 
@@ -427,35 +443,92 @@ function loadStatsSoon() {
   }, 1500);
 }
 
-/* coda offline */
+/* ---- Coda offline (07/12/2026) ----
+   Una sola coda, inviata in ordine: { t:'add', cid, data } · { t:'update', id, row, data } · { t:'delete', id, row }.
+   Le vecchie voci (solo i dati di un'operazione nuova) vengono convertite. */
+const nuovoCid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+function leggiCoda() {
+  const raw = store.get('queue', []);
+  if (!raw.some(x => !(x && x.t))) return raw;
+  const q = raw.map(x => x && x.t ? x : { t: 'add', cid: nuovoCid(), data: x });
+  store.set('queue', q); // salvo subito: il codice anti-doppioni non deve cambiare tra un tentativo e l'altro
+  return q;
+}
+function scriviCoda(q) { store.set('queue', q); }
+const codaAttiva = () => leggiCoda().length > 0;
+function accoda(voce) {
+  let q = leggiCoda();
+  if (voce.t === 'update') q = q.filter(x => !(x.t === 'update' && String(x.id) === String(voce.id))); // vale l'ultima modifica
+  if (voce.t === 'delete') q = q.filter(x => !(x.t === 'update' && String(x.id) === String(voce.id))); // inutile modificarla prima
+  q.push(voce); scriviCoda(q); renderPending(); renderRecent();
+  if (navigator.onLine) setTimeout(flushQueue, 0); // online ma con altre voci in attesa: prova subito
+}
+// messaggio quando un'azione finisce in coda: offline, oppure online ma dietro ad altre voci in attesa
+const msgCoda = (e, cosa) => e.message === 'in coda' ? cosa + ': parte subito dopo le altre in attesa' : 'Sei offline: ' + cosa.toLowerCase() + ' sul telefono, la invio appena torna la rete';
 function renderPending() {
-  const q = store.get('queue', []), p = $('pending');
+  const q = leggiCoda(), p = $('pending');
   p.classList.toggle('hidden', !q.length);
-  if (q.length) fill(p, [el('span', null, q.length + (q.length === 1 ? ' operazione in attesa di invio' : ' operazioni in attesa di invio')),
-    el('button', { class: 'link', onclick: flushQueue }, 'Invia ora')]);
+  if (!q.length) return;
+  const n = t => q.filter(x => x.t === t).length, parti = [];
+  if (n('add')) parti.push(n('add') + (n('add') === 1 ? ' nuova' : ' nuove'));
+  if (n('update')) parti.push(n('update') + (n('update') === 1 ? ' modifica' : ' modifiche'));
+  if (n('delete')) parti.push(n('delete') + (n('delete') === 1 ? ' eliminazione' : ' eliminazioni'));
+  const err = q[0].err;
+  fill(p, [
+    el('span', null, el('b', null, 'In attesa di invio: '), parti.join(', ')),
+    el('button', { class: 'link', onclick: flushQueue }, 'Invia ora'),
+    err ? el('div', { class: 'pending-err' }, 'Invio bloccato: ' + err + ' ',
+      el('button', { class: 'link', onclick: scartaPrima }, 'Scarta questa voce')) : null
+  ]);
+}
+function scartaPrima() {
+  const q = leggiCoda(); q.shift(); scriviCoda(q);
+  toast('Voce scartata'); renderPending(); renderRecent(); flushQueue();
 }
 let flushing = false;
 async function flushQueue() {
   renderPending();
-  if (flushing) return;
-  let q = store.get('queue', []);
+  if (flushing || !navigator.onLine) return;
+  let q = leggiCoda();
   if (!q.length) return;
   flushing = true;
   let sent = 0;
   try {
     while (q.length) {
-      const r = await api('add', { data: q[0] });
-      q.shift(); store.set('queue', q); sent++;
-      if (S.cfg) { S.cfg.recent = r.recent; renderRecent(); }
+      const v = q[0];
+      let r;
+      try {
+        if (v.t === 'add') r = await api('add', { data: v.data, cid: v.cid });
+        else if (v.t === 'update') r = await api('update', { row: v.row, id: v.id, data: v.data });
+        else r = await api('delete', { row: v.row, id: v.id });
+      } catch (e) {
+        if (e instanceof NetError) break;
+        v.err = e.message; scriviCoda(q); toast('Invio in coda bloccato: ' + e.message, true); break;
+      }
+      q.shift(); scriviCoda(q); sent++;
+      if (S.cfg && r.recent) { S.cfg.recent = r.recent; store.set('init', S.cfg); }
     }
-  } catch (e) {
-    if (!(e instanceof NetError)) toast('Invio in coda non riuscito: ' + e.message, true);
   } finally {
-    flushing = false; renderPending();
-    if (sent) { toast(sent === 1 ? 'Operazione in attesa inviata' : sent + ' operazioni in attesa inviate'); loadStatsSoon(); }
+    flushing = false; renderPending(); renderRecent();
+    if (sent) { toast(sent === 1 ? 'Inviata 1 voce che era in attesa' : 'Inviate ' + sent + ' voci che erano in attesa'); datiCambiati(); }
   }
 }
 window.addEventListener('online', flushQueue);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushQueue(); }); // al ritorno nell'app
+
+// Ultime operazioni come appariranno dopo l'invio della coda (con l'etichetta "in attesa")
+function conCoda(recent) {
+  const q = leggiCoda();
+  const giorno = d => d.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
+  const daDati = (d, base) => Object.assign({}, base, { data: giorno(d.data), iso: d.data, conto: d.conto, importo: d.importo,
+    cat: d.categoria, padre: padreOf[d.categoria] || '', desc: d.descrizione, extra: d.extra });
+  const eliminati = new Set(q.filter(x => x.t === 'delete').map(x => String(x.id)));
+  const mod = {}; q.filter(x => x.t === 'update').forEach(x => { mod[String(x.id)] = x; });
+  const nuove = q.filter(x => x.t === 'add').reverse().map(x => daDati(x.data, { cid: x.cid, attesa: 'nuova, in attesa' }));
+  const server = recent.filter(r => !eliminati.has(String(r.id)))
+    .map(r => mod[String(r.id)] ? daDati(mod[String(r.id)].data, { row: r.row, id: r.id, attesa: 'modifica in attesa' }) : r);
+  return nuove.concat(server);
+}
 
 // Filtri delle ultime operazioni: di default Hype e 5 (non vengono ricordati, si riparte sempre da qui)
 S.recentF = { conto: null, n: 5 };
@@ -474,18 +547,18 @@ function renderRecent() {
   sel.onchange = () => { F.conto = sel.value; renderRecent(); };
   $('recentN').value = String(F.n);
   $('recentN').onchange = () => { F.n = Number($('recentN').value); renderRecent(); };
-  const lista = (S.cfg.recent || []).filter(r => F.conto === 'tutti' || r.conto === F.conto).slice(0, F.n);
+  const lista = conCoda(S.cfg.recent || []).filter(r => F.conto === 'tutti' || r.conto === F.conto).slice(0, F.n);
   if (!lista.length) { fill(box, [el('div', { class: 'note' }, F.conto === 'tutti' ? 'Nessuna operazione' : 'Nessuna operazione recente su ' + F.conto)]); return; }
   fill(box, lista.map(r => {
     const del = el('button', { class: 'del' }, 'Elimina');
     del.onclick = e => { e.stopPropagation(); askDelete(del, r); };
-    const ed = el('button', { class: 'edit-btn', title: 'Modifica', 'aria-label': 'Modifica operazione #' + r.id });
+    const ed = el('button', { class: 'edit-btn', title: 'Modifica', 'aria-label': 'Modifica operazione' + (r.id ? ' #' + r.id : '') });
     ed.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
     ed.onclick = e => { e.stopPropagation(); startEdit(r); };
-    const inModifica = S.edit && String(S.edit.id) === String(r.id);
+    const inModifica = S.edit && (r.cid ? S.edit.cid === r.cid : String(S.edit.id) === String(r.id));
     const it = el('div', { class: 'item click' + (inModifica ? ' editing' : ''), title: 'Tocca per modificare' },
       el('span', { class: 'dot', style: 'background:' + (r.importo < 0 ? 'var(--s2)' : 'var(--in)') }),
-      el('div', { class: 'm' }, el('div', { class: 'd' }, r.desc || r.cat), el('div', { class: 's' }, r.data + ' · ' + r.cat + ' · ' + r.conto)),
+      el('div', { class: 'm' }, el('div', { class: 'd' }, r.desc || r.cat), el('div', { class: 's' }, r.attesa ? el('span', { class: 'tag-attesa' }, r.attesa) : null, r.data + ' · ' + r.cat + ' · ' + r.conto)),
       el('div', { class: 'a' }, eur(r.importo)), ed, del);
     it.onclick = () => startEdit(r);
     return it;
@@ -497,14 +570,27 @@ async function askDelete(btn, r) {
     setTimeout(() => { if (btn.isConnected) { btn.classList.remove('confirm'); btn.textContent = 'Elimina'; } }, 3000);
     return;
   }
+  const staModificando = S.edit && (r.cid ? S.edit.cid === r.cid : String(S.edit.id) === String(r.id));
+  if (r.cid) { // non ancora inviata: basta toglierla dalla coda
+    scriviCoda(leggiCoda().filter(x => x.cid !== r.cid));
+    if (staModificando) endEdit(true);
+    renderPending(); renderRecent(); toast('Operazione non inviata eliminata dal telefono'); return;
+  }
   btn.disabled = true; btn.textContent = '…';
   try {
+    if (codaAttiva()) throw new NetError('in coda');
     const res = await api('delete', { row: r.row, id: r.id });
     S.cfg.recent = res.recent; store.set('init', S.cfg);
-    if (S.edit && String(S.edit.id) === String(r.id)) endEdit(true); // eliminata quella in modifica
+    if (staModificando) endEdit(true);
     renderRecent();
     toast('Eliminata #' + r.id); datiCambiati();
-  } catch (e) { toast('Errore: ' + e.message, true); renderRecent(); }
+  } catch (e) {
+    if (e instanceof NetError) {
+      if (staModificando) endEdit(true);
+      accoda({ t: 'delete', id: r.id, row: r.row });
+      toast(msgCoda(e, 'Eliminazione di #' + r.id + ' salvata'));
+    } else { toast('Errore: ' + e.message, true); renderRecent(); }
+  }
 }
 
 /* ======================= DATI STATISTICHE ======================= */
