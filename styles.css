@@ -409,3 +409,10 @@ input.f.missing{border-color:var(--s2)}
 .sd-mod{font-size:12px;padding:5px 8px}
 .sd-foot{display:flex;justify-content:space-between;align-items:center;padding:0 0 6px}
 .sd-ign{font-size:13px}
+.sd-stato{display:flex;gap:10px;align-items:center;margin-left:auto}
+.sd-conf{border-color:var(--in);color:var(--in);font-weight:650}
+.sd-conf:hover{background:color-mix(in srgb,var(--in) 12%,transparent)}
+.sd-tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:7px}
+.sd-tag.conf{color:var(--in);background:color-mix(in srgb,var(--in) 14%,transparent)}
+.sd-tag.ign{color:var(--muted);background:var(--chip)}
+.sd-voce.confermata{opacity:.8}

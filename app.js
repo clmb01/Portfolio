@@ -2706,7 +2706,7 @@ function renderRend() {
 // Controlli automatici su operazioni (foglio Operazioni) e investimenti (ST01/ST02/ST03).
 // Per le operazioni: Modifica, Elimina, Ignora (i falsi allarmi si salvano in AN01 con tipo "ignora").
 let sdLoading = false;
-S.sdUi = { aperti: {}, mostraIgnorati: false };
+S.sdUi = { aperti: {}, mostraIgnorati: false, mostraConfermati: false };
 
 async function loadSalute(force, manual) {
   if (S.an) renderSalute(); else fill($('sdBody'), [el('div', { class: 'skeleton' })]);
@@ -2837,8 +2837,9 @@ async function sdElimina(btn, o) {
     else { toast('Errore: ' + e.message, true); renderSalute(); }
   }
 }
-async function sdIgnora(key, si) {
-  try { await anSalva('ignora', key, si ? 1 : ''); renderSalute(); toast(si ? 'Avviso ignorato' : 'Avviso ripristinato'); }
+// stato di un avviso in AN01 (tipo "ignora"): 1 = ignorato, 2 = confermato (controllato ed è corretto), vuoto = da controllare
+async function sdStato(key, valore) {
+  try { await anSalva('ignora', key, valore); renderSalute(); toast(valore === 2 ? 'Confermato: è corretto' : valore === 1 ? 'Avviso ignorato' : 'Avviso di nuovo da controllare'); }
   catch (e) { toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, true); }
 }
 
@@ -2849,10 +2850,11 @@ function renderSalute() {
   const ign = S.an.imp.ignora, U = S.sdUi;
   const conId = S.an.ops.length && S.an.ops[0].length > 6;
   const sezioni = [{ nome: 'Operazioni', controlli: controlliOperazioni() }, { nome: 'Investimenti', controlli: controlliInvestimenti() }];
-  let totale = 0, alti = 0, ignorati = 0;
+  let totale = 0, alti = 0, ignorati = 0, confermati = 0;
   sezioni.forEach(s => s.controlli.forEach(c => {
-    c.attive = c.voci.filter(v => !ign[v.key]); c.ignorate = c.voci.filter(v => ign[v.key]);
-    totale += c.attive.length; ignorati += c.ignorate.length; if (c.liv === 'alto') alti += c.attive.length;
+    c.attive = c.voci.filter(v => !ign[v.key]);
+    c.ignorate = c.voci.filter(v => Number(ign[v.key]) === 1); c.confermate = c.voci.filter(v => Number(ign[v.key]) === 2);
+    totale += c.attive.length; ignorati += c.ignorate.length; confermati += c.confermate.length; if (c.liv === 'alto') alti += c.attive.length;
   }));
   const rigaOp = (o, conAzioni) => {
     const del = el('button', { class: 'del', type: 'button' }, 'Elimina'); del.onclick = () => sdElimina(del, o);
@@ -2865,18 +2867,23 @@ function renderSalute() {
   };
   const cardControllo = c => {
     const n = c.attive.length, aperto = U.aperti[c.cod], max = aperto ? 1e9 : 5;
-    const lista = U.mostraIgnorati ? c.voci : c.attive;
+    const lista = c.attive.concat(U.mostraConfermati ? c.confermate : [], U.mostraIgnorati ? c.ignorate : []);
     return el('div', { class: 'card sd-card' },
       el('div', { class: 'sd-head' },
         el('div', null, el('p', { class: 'ct' }, c.titolo), el('p', { class: 'cs' }, c.desc)),
         el('span', { class: 'sd-badge ' + (n ? 'ko liv-' + c.liv : 'ok') }, n ? String(n) : '✓')),
       !lista.length ? el('div', { class: 'note' }, 'Tutto in ordine.') :
         el('div', null, lista.slice(0, max).map(v => {
-          const ignorata = !!ign[v.key];
-          const azIgn = el('button', { class: 'link sd-ign', type: 'button', onclick: () => sdIgnora(v.key, !ignorata) }, ignorata ? 'Ripristina' : 'Ignora');
-          if (v.ops) return el('div', { class: 'sd-voce' + (ignorata ? ' ignorata' : '') },
+          const stato = Number(ign[v.key]) || 0, ignorata = stato > 0;
+          const azIgn = stato ? el('div', { class: 'sd-stato' },
+              el('span', { class: 'sd-tag ' + (stato === 2 ? 'conf' : 'ign') }, stato === 2 ? '✓ Confermato' : 'Ignorato'),
+              el('button', { class: 'link sd-ign', type: 'button', onclick: () => sdStato(v.key, '') }, 'Annulla'))
+            : el('div', { class: 'sd-stato' },
+              el('button', { class: 'chip sm sd-conf', type: 'button', title: 'L\'ho controllato ed è corretto', onclick: () => sdStato(v.key, 2) }, '✓ Conferma'),
+              el('button', { class: 'link sd-ign', type: 'button', title: 'Nascondi questo avviso', onclick: () => sdStato(v.key, 1) }, 'Ignora'));
+          if (v.ops) return el('div', { class: 'sd-voce' + (stato === 1 ? ' ignorata' : stato === 2 ? ' confermata' : '') },
             v.ops.map(o => rigaOp(o, !ignorata)), el('div', { class: 'sd-foot' }, v.nota ? el('span', { class: 'hint' }, v.nota) : el('span'), azIgn));
-          return el('div', { class: 'sd-voce' + (ignorata ? ' ignorata' : '') },
+          return el('div', { class: 'sd-voce' + (stato === 1 ? ' ignorata' : stato === 2 ? ' confermata' : '') },
             el('div', { class: 'item' }, el('div', { class: 'm' }, el('div', { class: 'd' }, v.testo), el('div', { class: 's' }, v.sotto)), azIgn));
         }),
         lista.length > 5 ? el('button', { class: 'link', type: 'button', onclick: () => { U.aperti[c.cod] = !aperto; renderSalute(); } },
@@ -2884,14 +2891,15 @@ function renderSalute() {
       c.soloFoglio && n ? el('p', { class: 'note' }, 'Da correggere direttamente nel foglio ' + (c.cod.indexOf('st-') === 0 ? 'DB_Stock.' : c.cod === 'catx' ? 'Operazioni (o aggiungendo la sottocategoria in Categorie).' : 'Operazioni.')) : null);
   };
   fill($('sdBody'), [
-    el('p', { class: 'an-desc' }, 'Controlli automatici sui tuoi dati: doppioni, operazioni senza categoria, date o importi strani e incoerenze negli investimenti. Puoi correggere o eliminare un\'operazione da qui, oppure segnare un avviso come falso allarme con Ignora.'),
+    el('p', { class: 'an-desc' }, 'Controlli automatici sui tuoi dati: doppioni, operazioni senza categoria, date o importi strani e incoerenze negli investimenti. Puoi correggere o eliminare un\'operazione da qui. Se un avviso riguarda qualcosa di giusto premi Conferma (resta segnato come verificato); se non ti interessa, Ignora.'),
     el('div', { class: 'kpis' },
-      kpi('Avvisi', String(totale), totale ? 'da controllare' : 'tutto in ordine', totale ? 'var(--s2)' : 'var(--in)'),
+      kpi('Da controllare', String(totale), S.an.ops.length + ' operazioni' + (S.st1 ? ' e ' + S.st1.transazioni.length + ' transazioni' : '') + ' controllate', totale ? 'var(--s2)' : 'var(--in)'),
       kpi('Importanti', String(alti), 'doppioni, senza categoria, date, conti, righe non valide'),
-      kpi('Operazioni controllate', String(S.an.ops.length), S.st1 ? S.st1.transazioni.length + ' transazioni di investimento' : ''),
-      kpi('Ignorati', String(ignorati), ignorati ? '' : 'nessun falso allarme segnato')),
+      kpi('Confermati', String(confermati), 'controllati e corretti', 'var(--in)'),
+      kpi('Ignorati', String(ignorati), 'avvisi nascosti')),
     el('div', { class: 'filters', style: 'margin-top:12px' },
-      el('button', { class: 'chip sm' + (U.mostraIgnorati ? ' on' : ''), type: 'button', onclick: () => { U.mostraIgnorati = !U.mostraIgnorati; renderSalute(); } }, 'Mostra anche gli ignorati'),
+      el('button', { class: 'chip sm' + (U.mostraConfermati ? ' on' : ''), type: 'button', onclick: () => { U.mostraConfermati = !U.mostraConfermati; renderSalute(); } }, 'Mostra i confermati'),
+      el('button', { class: 'chip sm' + (U.mostraIgnorati ? ' on' : ''), type: 'button', onclick: () => { U.mostraIgnorati = !U.mostraIgnorati; renderSalute(); } }, 'Mostra gli ignorati'),
       el('button', { class: 'chip sm', type: 'button', onclick: () => go('gc') }, 'Vai alla Quadratura giroconti')),
     !conId ? el('div', { class: 'warn', style: 'margin-top:12px' }, 'Aggiorna Code.gs per poter modificare ed eliminare le operazioni da questa pagina.') : null,
     ...sezioni.map(s => el('div', null, el('h3', { class: 'sd-sez' }, s.nome),
