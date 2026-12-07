@@ -275,3 +275,18 @@ mark{background:rgba(37,125,224,.18);color:inherit;border-radius:3px}
 .px .v{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
 .px .s{font-size:12px;color:var(--muted);margin-top:1px;font-variant-numeric:tabular-nums}
 .cc-desc .tag{margin-right:4px}
+
+/* ---------- Inserisci: colori che seguono Entrata / Uscita ---------- */
+:root{--btn-out:#c9501a;--btn-in:#16874c}
+#v-ins .seg.big button.on.out{background:var(--btn-out)}
+#v-ins .seg.big button.on.in{background:var(--btn-in)}
+#v-ins.mode-out :is(#freq,#padri,#figli,#conti) .chip.on{background:var(--btn-out);border-color:var(--btn-out);color:#fff}
+#v-ins.mode-in :is(#freq,#padri,#figli,#conti) .chip.on{background:var(--btn-in);border-color:var(--btn-in);color:#fff}
+#v-ins.mode-out #save{background:var(--btn-out)}
+#v-ins.mode-in #save{background:var(--btn-in)}
+#v-ins.mode-out #catSel{color:var(--btn-out)}
+#v-ins.mode-in #catSel{color:var(--btn-in)}
+#v-ins .amount:focus-within{border-color:currentColor}
+#v-ins.mode-out .amount:focus-within{border-color:var(--btn-out)}
+#v-ins.mode-in .amount:focus-within{border-color:var(--btn-in)}
+#v-ins #save,#v-ins .chip{transition:background-color .15s,border-color .15s}

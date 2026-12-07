@@ -201,6 +201,9 @@ function setSign(s, manual) {
   if (manual) S.form.signTouched = true;
   $('sOut').classList.toggle('on', s < 0);
   $('sIn').classList.toggle('on', s > 0);
+  // categorie, conto e Salva prendono il colore di Uscita (arancione) o Entrata (verde)
+  $('v-ins').classList.toggle('mode-out', s < 0);
+  $('v-ins').classList.toggle('mode-in', s > 0);
 }
 $('sOut').onclick = () => setSign(-1, true);
 $('sIn').onclick = () => setSign(1, true);
