@@ -97,9 +97,22 @@ function showSetup(editing) {
   $('cfgKey').value = c ? c.key : '';
   $('cfgCancel').classList.toggle('hidden', !editing);
   $('setupTitle').textContent = editing ? 'Impostazioni' : 'Collega i tuoi dati';
+  $('setupBack').classList.toggle('hidden', !editing);
+  if (editing && !setupInStoria) { history.pushState({ impostazioni: true }, ''); setupInStoria = true; }
   $('cfgMsg').textContent = editing ? 'Puoi cambiare indirizzo o chiave. Per scollegare questo dispositivo, svuota i campi e premi Collega.' : '';
 }
-$('cfgCancel').onclick = () => { $('setup').classList.add('hidden'); $('app').classList.remove('hidden'); if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); };
+// Chiudere Impostazioni: freccia Indietro, "Torna all'app", tasto indietro del telefono/browser o Esc
+let setupInStoria = false;
+function closeSetup() {
+  if ($('setup').classList.contains('hidden') || !store.get('cfg', null)) return;
+  $('setup').classList.add('hidden'); $('app').classList.remove('hidden');
+  if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews();
+}
+function tornaIndietro() { if (setupInStoria) history.back(); else closeSetup(); }
+$('cfgCancel').onclick = tornaIndietro;
+$('setupBack').onclick = tornaIndietro;
+window.addEventListener('popstate', () => { if (setupInStoria) { setupInStoria = false; closeSetup(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setup').classList.contains('hidden')) tornaIndietro(); });
 $('cfgSave').onclick = async () => {
   const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
   if (!url && !key) { ['cfg', 'init', 'stats', 'queue'].forEach(store.del); location.reload(); return; }
@@ -109,6 +122,7 @@ $('cfgSave').onclick = async () => {
   store.set('cfg', { url, key });
   try {
     await api('ping');
+    if (setupInStoria) { setupInStoria = false; history.back(); }
     $('setup').classList.add('hidden');
     $('app').classList.remove('hidden');
     start();
