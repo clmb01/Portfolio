@@ -203,7 +203,7 @@ $('cfgSave').onclick = async () => {
     $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
   } finally { $('cfgSave').disabled = false; }
 };
-$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'gc') loadGc(true, true); else if (S.view.indexOf('an-') === 0) loadAn(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else if (S.view === 'st3') loadRend(true, true); else refreshAll(true); };
+$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'gc') loadGc(true, true); else if (S.view.indexOf('an-') === 0) loadAn(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else if (S.view === 'st3') loadRend(true, true); else if (S.view === 'sd') loadSalute(true, true); else refreshAll(true); };
 
 function boot() {
   if (!store.get('cfg', null)) { showSetup(false); return; }
@@ -236,7 +236,7 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', st1: 'Transazioni',
+const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', st1: 'Transazioni',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
   'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
@@ -244,7 +244,7 @@ function go(v) {
   S.view = v;
   document.querySelectorAll('#nav button, .drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
-  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
+  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
@@ -255,6 +255,8 @@ function go(v) {
   if (sezione === 'an') { setAnOpen(true); loadAn(false); }
   if (v === 'st1' || v === 'st2' || v === 'st3') setInvOpen(true);
   if (v === 'st3') loadRend(false);
+  if (v === 'gc' || v === 'sd') setCtrlOpen(true);
+  if (v === 'sd') loadSalute(false);
   else if (v !== 'ins') renderStatsViews();
   window.scrollTo(0, 0);
 }
@@ -285,6 +287,11 @@ function setAnOpen(open) {
   $('drawerAnBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 $('drawerAnBtn').onclick = () => setAnOpen($('drawerAn').classList.contains('hidden'));
+function setCtrlOpen(open) {
+  $('drawerCtrl').classList.toggle('hidden', !open);
+  $('drawerCtrlBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+$('drawerCtrlBtn').onclick = () => setCtrlOpen($('drawerCtrl').classList.contains('hidden'));
 
 /* ======================= INSERISCI ======================= */
 const INCOME = /( IN$|^Stipendio$|^Mensilità Extra$|^Dividenti$)/i;
@@ -1939,7 +1946,7 @@ async function loadAn(force, manual) {
   anLoading = true; $('btnRefresh').classList.add('spin');
   try {
     const r = await api('analisi');
-    S.an = { ops: r.ops, conti: r.conti, imp: r.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {} }, oggi: r.oggi, ts: Date.now() };
+    S.an = { ops: r.ops, scartate: r.scartate || [], conti: r.conti, imp: r.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {} }, oggi: r.oggi, ts: Date.now() };
     store.set('an', S.an);
     if (S.view.indexOf('an-') === 0) renderAn();
   if (S.view === 'st3') renderRend();
@@ -2528,7 +2535,7 @@ async function loadRend(force, manual) {
   rendLoading = true; $('btnRefresh').classList.add('spin');
   try {
     const [r, a] = await Promise.all([api('rendimento'), S.an && !force && Date.now() - (S.an.ts || 0) < 10 * 60e3 ? null : api('analisi')]);
-    if (a) { S.an = { ops: a.ops, conti: a.conti, imp: a.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {} }, oggi: a.oggi, ts: Date.now() }; store.set('an', S.an); }
+    if (a) { S.an = { ops: a.ops, scartate: a.scartate || [], conti: a.conti, imp: a.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {} }, oggi: a.oggi, ts: Date.now() }; store.set('an', S.an); }
     S.rend = { transazioni: r.transazioni, titoli: r.titoli, storico: r.storico, oggi: r.oggi, ts: Date.now() };
     store.set('rend', S.rend);
     if (S.view === 'st3') renderRend();
@@ -2693,6 +2700,205 @@ function renderRend() {
   const R = S.rend;
   $('rendSrc').textContent = 'Fonte: DB_Stock (ST01 transazioni, ST02 prezzi live, ST03 prezzi storicizzati) e foglio Operazioni · aggiornato ' +
     new Date(R.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
+}
+
+/* ======================= SALUTE DEI DATI (08/12/2026) ======================= */
+// Controlli automatici su operazioni (foglio Operazioni) e investimenti (ST01/ST02/ST03).
+// Per le operazioni: Modifica, Elimina, Ignora (i falsi allarmi si salvano in AN01 con tipo "ignora").
+let sdLoading = false;
+S.sdUi = { aperti: {}, mostraIgnorati: false };
+
+async function loadSalute(force, manual) {
+  if (S.an) renderSalute(); else fill($('sdBody'), [el('div', { class: 'skeleton' })]);
+  const fresco = x => x && Date.now() - (x.ts || 0) < 3 * 60e3;
+  if (sdLoading || (!force && fresco(S.an) && S.st1 && S.rend)) return;
+  sdLoading = true; $('btnRefresh').classList.add('spin');
+  try {
+    const [a, st, rd] = await Promise.all([
+      api('analisi'),
+      api('stockInit').catch(e => { if (e instanceof NetError) throw e; return null; }),
+      api('rendimento').catch(e => { if (e instanceof NetError) throw e; return null; })
+    ]);
+    S.an = { ops: a.ops, scartate: a.scartate || [], conti: a.conti, imp: a.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {}, ignora: {} }, oggi: a.oggi, ts: Date.now() };
+    store.set('an', S.an);
+    if (st) { S.st1 = { transazioni: st.transazioni, liste: st.liste, ts: Date.now() }; store.set('st1', S.st1); }
+    if (rd) { S.rend = { transazioni: rd.transazioni, titoli: rd.titoli, storico: rd.storico, oggi: rd.oggi, ts: Date.now() }; store.set('rend', S.rend); }
+    if (S.view === 'sd') renderSalute();
+    if (manual) toast('Controlli aggiornati');
+  } catch (e) {
+    toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
+    if (!S.an) fill($('sdBody'), [el('div', { class: 'card note' }, 'Controlli non disponibili: ' + e.message)]);
+  } finally { sdLoading = false; $('btnRefresh').classList.remove('spin'); }
+}
+
+/* --- controlli --- */
+const sdOps = () => S.an.ops.map(o => ({ d: o[0], conto: o[1], imp: o[2], fig: o[3], pad: o[4] || '', desc: o[5] || '', id: o[6], extra: o[7] || '' }));
+function controlliOperazioni() {
+  const ops = sdOps(), oggi = S.an.oggi, conti = new Set(S.an.conti), out = [];
+  const giro = o => /^trasferiment/i.test(o.pad) || /^giroconto\s+(in|out)$/i.test(o.fig);
+  // 1 doppioni esatti / probabili
+  const gEsatti = {}, gSimili = {};
+  ops.forEach(o => {
+    const k = [o.d, o.conto, o.imp].join('|');
+    (gSimili[k] = gSimili[k] || []).push(o);
+    (gEsatti[k + '|' + norm(o.desc)] = gEsatti[k + '|' + norm(o.desc)] || []).push(o);
+  });
+  const esatti = Object.values(gEsatti).filter(g => g.length > 1);
+  const giaEsatti = new Set(esatti.flat().map(o => o.id));
+  const simili = Object.values(gSimili).filter(g => g.length > 1 && g.some(o => !giaEsatti.has(o.id)));
+  out.push({ cod: 'dup', titolo: 'Possibili doppioni', liv: 'alto', gruppi: true,
+    desc: 'Stessa data, stesso conto, stesso importo e stessa descrizione: probabilmente inserite due volte (per esempio a mano e poi con l\'import).',
+    voci: esatti.map(g => ({ key: 'dup:' + g.map(o => o.id).sort().join(','), ops: g })) });
+  out.push({ cod: 'sim', titolo: 'Da verificare: stesso giorno, conto e importo', liv: 'medio', gruppi: true,
+    desc: 'Stessa data, conto e importo ma descrizione diversa: può essere un doppione scritto in due modi, oppure due spese uguali vere.',
+    voci: simili.map(g => ({ key: 'sim:' + g.map(o => o.id).sort().join(','), ops: g })) });
+  // 2 categorie
+  out.push({ cod: 'nocat', titolo: 'Senza categoria', liv: 'alto', desc: 'Operazioni senza sottocategoria o senza categoria padre: finiscono fuori da grafici e analisi.',
+    voci: ops.filter(o => !o.fig || !o.pad || o.pad === '—').map(o => ({ key: 'nocat:' + o.id, ops: [o] })) });
+  if (S.cfg && S.cfg.categorie) out.push({ cod: 'catx', titolo: 'Categoria che non esiste più', liv: 'medio',
+    desc: 'La sottocategoria non è tra quelle di DB_Dati (forse rinominata o cancellata).',
+    soloFoglio: true,
+    voci: (() => { const g = {}; ops.filter(o => o.fig && !padreOf[o.fig]).forEach(o => { (g[o.fig] = g[o.fig] || []).push(o); });
+      return Object.keys(g).sort((x, y) => g[y].length - g[x].length).map(f => ({ key: 'catx:' + f, testo: f + ' (' + (g[f][0].pad || 'senza padre') + ')',
+        sotto: g[f].length + (g[f].length === 1 ? ' operazione' : ' operazioni') + ' · ultima ' + fmtD(g[f].map(o => o.d).sort().pop()) + ' · rinominala nel foglio o ricreala in Categorie' })); })() });
+  // 3 descrizione, date, conti
+  out.push({ cod: 'nodesc', titolo: 'Senza descrizione', liv: 'basso', desc: 'Senza descrizione è difficile capire più avanti di cosa si tratta.',
+    voci: ops.filter(o => !o.desc.trim()).map(o => ({ key: 'nodesc:' + o.id, ops: [o] })) });
+  out.push({ cod: 'fut', titolo: 'Data nel futuro', liv: 'alto', desc: 'La data è successiva a oggi: di solito è un errore di battitura (anno o mese).',
+    voci: ops.filter(o => o.d > oggi).map(o => ({ key: 'fut:' + o.id, ops: [o] })) });
+  out.push({ cod: 'conto', titolo: 'Conto non in elenco', liv: 'alto', desc: 'Il conto non è nella scheda ContiCorrenti: saldi e cash flow per conto non lo vedono.',
+    voci: ops.filter(o => !conti.has(o.conto)).map(o => ({ key: 'conto:' + o.id, ops: [o] })) });
+  // 4 importi insoliti per sottocategoria
+  const perFig = {};
+  ops.filter(o => !giro(o) && o.fig).forEach(o => { (perFig[o.fig] = perFig[o.fig] || []).push(Math.abs(o.imp)); });
+  const mediana = a => { const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const med = {}; Object.keys(perFig).forEach(f => { if (perFig[f].length >= 6) med[f] = mediana(perFig[f]); });
+  out.push({ cod: 'imp', titolo: 'Importo molto diverso dal solito', liv: 'basso',
+    desc: 'Più di 5 volte l\'importo tipico di quella sottocategoria (e oltre 150 € di differenza): può essere una virgola sbagliata, o una spesa davvero eccezionale.',
+    voci: ops.filter(o => med[o.fig] && Math.abs(o.imp) > 5 * med[o.fig] && Math.abs(o.imp) - med[o.fig] > 150)
+      .map(o => ({ key: 'imp:' + o.id, ops: [o], nota: 'di solito circa ' + eur0(med[o.fig]) })) });
+  // 5 righe scartate dallo script
+  out.push({ cod: 'scart', titolo: 'Righe con data o importo non validi', liv: 'alto', soloFoglio: true,
+    desc: 'Righe del foglio Operazioni che grafici e analisi ignorano perché manca la data o l\'importo (o è zero). Vanno sistemate direttamente nel foglio.',
+    voci: (S.an.scartate || []).map(r => ({ key: 'scart:' + r.id + ':' + r.row, testo: (r.desc || r.cat || '(senza descrizione)'),
+      sotto: 'riga ' + r.row + (r.id !== '' ? ' · ID ' + r.id : '') + ' · ' + r.motivo + ' · ' + [r.data, r.conto, r.importo].filter(Boolean).join(' · ') })) });
+  return out;
+}
+function controlliInvestimenti() {
+  const out = [];
+  if (S.st1) {
+    const tr = S.st1.transazioni;
+    out.push({ cod: 'st-val', titolo: 'Valore diverso da quantità × prezzo', liv: 'alto', soloFoglio: true,
+      desc: 'In ST01 la colonna Valore non corrisponde a QTA × Prezzo_Unitario: controlla le due celle (a volte sono scambiate tra due righe).',
+      voci: tr.filter(t => t.qta && t.prezzo && t.valore !== null && Math.abs(t.valore - t.qta * t.prezzo) > Math.max(0.05, Math.abs(t.qta * t.prezzo) * 0.005))
+        .map(t => ({ key: 'st-val:' + t.id, testo: t.nome + ' · ' + fmtD(t.data), sotto: 'riga ' + t.row + ' · ' + t.qta.toLocaleString('it-IT') + ' × ' + eur(t.prezzo) + ' = ' + eur(t.qta * t.prezzo) + ' ma Valore = ' + eur(t.valore) })) });
+    const anag = {};
+    tr.forEach(t => { const a = anag[t.isin] || (anag[t.isin] = { nome: t.nome, campi: { Nome: new Set(), Tipologia: new Set(), Area: new Set(), Settore: new Set() } });
+      a.campi.Nome.add(t.nome); a.campi.Tipologia.add(t.tipologia); a.campi.Area.add(t.area); a.campi.Settore.add(t.settore); });
+    const incoer = [];
+    Object.keys(anag).forEach(isin => Object.keys(anag[isin].campi).forEach(c => { const v = [...anag[isin].campi[c]].filter(Boolean);
+      if (v.length > 1) incoer.push({ key: 'st-ana:' + isin + ':' + c, testo: anag[isin].nome + ' · ' + c, sotto: isin + ' · valori diversi: ' + v.join(' / ') }); }));
+    out.push({ cod: 'st-ana', titolo: 'Stesso titolo descritto in modi diversi', liv: 'medio', soloFoglio: true,
+      desc: 'Lo stesso ISIN ha nome, tipologia, area o settore diversi tra una riga e l\'altra di ST01: l\'allocazione lo conta in due gruppi.', voci: incoer });
+  }
+  if (S.rend) {
+    const qta = {}; S.rend.transazioni.forEach(t => { qta[t[1]] = (qta[t[1]] || 0) + t[2] * t[3]; });
+    const posseduti = Object.keys(qta).filter(i => qta[i] > 1e-9);
+    const nome = i => (S.rend.titoli[i] || {}).nome || i;
+    out.push({ cod: 'st-sto', titolo: 'Titolo senza prezzi storicizzati (ST03)', liv: 'medio', soloFoglio: true,
+      desc: 'Il titolo è in portafoglio ma in ST03 non ci sono prezzi: la vista del patrimonio in BigQuery lo esclude dal valore. Controlla lo script che storicizza i prezzi.',
+      voci: posseduti.filter(i => !(S.rend.storico[i] || []).length).map(i => ({ key: 'st-sto:' + i, testo: nome(i), sotto: i })) });
+    out.push({ cod: 'st-live', titolo: 'Titolo senza prezzo live (ST02)', liv: 'medio', soloFoglio: true,
+      desc: 'In ST02 manca il prezzo (o la formula dà errore): il valore di oggi usa l\'ultimo prezzo storicizzato.',
+      voci: posseduti.filter(i => !(S.rend.titoli[i] || {}).prezzoLive).map(i => ({ key: 'st-live:' + i, testo: nome(i), sotto: i })) });
+  }
+  return out;
+}
+
+/* --- azioni --- */
+function sdModifica(o) {
+  startEdit({ id: o.id, row: 0, data: fmtD(o.d), iso: o.d, conto: o.conto, importo: o.imp, cat: o.fig, padre: o.pad, desc: o.desc, extra: o.extra });
+}
+async function sdElimina(btn, o) {
+  if (!btn.classList.contains('confirm')) {
+    btn.classList.add('confirm'); btn.textContent = 'Conferma';
+    setTimeout(() => { if (btn.isConnected) { btn.classList.remove('confirm'); btn.textContent = 'Elimina'; } }, 3000);
+    return;
+  }
+  btn.disabled = true; btn.textContent = '…';
+  const togli = () => { S.an.ops = S.an.ops.filter(x => String(x[6]) !== String(o.id)); store.set('an', S.an); renderSalute(); };
+  try {
+    if (codaAttiva()) throw new NetError('in coda');
+    const r = await api('delete', { row: 0, id: o.id });
+    if (S.cfg && r.recent) { S.cfg.recent = r.recent; store.set('init', S.cfg); renderRecent(); }
+    toast('Eliminata #' + o.id); datiCambiati(); S.an.ts = Date.now(); togli();
+  } catch (e) {
+    if (e instanceof NetError) { accoda({ t: 'delete', id: o.id, row: 0 }); toast(msgCoda(e, 'Eliminazione di #' + o.id + ' salvata')); togli(); }
+    else { toast('Errore: ' + e.message, true); renderSalute(); }
+  }
+}
+async function sdIgnora(key, si) {
+  try { await anSalva('ignora', key, si ? 1 : ''); renderSalute(); toast(si ? 'Avviso ignorato' : 'Avviso ripristinato'); }
+  catch (e) { toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, true); }
+}
+
+/* --- pagina --- */
+function renderSalute() {
+  if (!S.an) return;
+  if (!S.an.imp.ignora) S.an.imp.ignora = {};
+  const ign = S.an.imp.ignora, U = S.sdUi;
+  const conId = S.an.ops.length && S.an.ops[0].length > 6;
+  const sezioni = [{ nome: 'Operazioni', controlli: controlliOperazioni() }, { nome: 'Investimenti', controlli: controlliInvestimenti() }];
+  let totale = 0, alti = 0, ignorati = 0;
+  sezioni.forEach(s => s.controlli.forEach(c => {
+    c.attive = c.voci.filter(v => !ign[v.key]); c.ignorate = c.voci.filter(v => ign[v.key]);
+    totale += c.attive.length; ignorati += c.ignorate.length; if (c.liv === 'alto') alti += c.attive.length;
+  }));
+  const rigaOp = (o, conAzioni) => {
+    const del = el('button', { class: 'del', type: 'button' }, 'Elimina'); del.onclick = () => sdElimina(del, o);
+    return el('div', { class: 'item' },
+      el('span', { class: 'dot', style: 'background:' + (o.imp < 0 ? 'var(--s2)' : 'var(--in)') }),
+      el('div', { class: 'm' }, el('div', { class: 'd' }, o.desc || '(senza descrizione)'),
+        el('div', { class: 's' }, fmtD(o.d) + ' · ' + (o.fig || 'senza categoria') + ' · ' + o.conto + (o.id !== undefined ? ' · #' + o.id : ''))),
+      el('div', { class: 'a' }, eur(o.imp)),
+      conAzioni && conId ? el('div', { class: 'sd-az' }, el('button', { class: 'edit-btn sd-mod', type: 'button', onclick: () => sdModifica(o) }, 'Modifica'), del) : null);
+  };
+  const cardControllo = c => {
+    const n = c.attive.length, aperto = U.aperti[c.cod], max = aperto ? 1e9 : 5;
+    const lista = U.mostraIgnorati ? c.voci : c.attive;
+    return el('div', { class: 'card sd-card' },
+      el('div', { class: 'sd-head' },
+        el('div', null, el('p', { class: 'ct' }, c.titolo), el('p', { class: 'cs' }, c.desc)),
+        el('span', { class: 'sd-badge ' + (n ? 'ko liv-' + c.liv : 'ok') }, n ? String(n) : '✓')),
+      !lista.length ? el('div', { class: 'note' }, 'Tutto in ordine.') :
+        el('div', null, lista.slice(0, max).map(v => {
+          const ignorata = !!ign[v.key];
+          const azIgn = el('button', { class: 'link sd-ign', type: 'button', onclick: () => sdIgnora(v.key, !ignorata) }, ignorata ? 'Ripristina' : 'Ignora');
+          if (v.ops) return el('div', { class: 'sd-voce' + (ignorata ? ' ignorata' : '') },
+            v.ops.map(o => rigaOp(o, !ignorata)), el('div', { class: 'sd-foot' }, v.nota ? el('span', { class: 'hint' }, v.nota) : el('span'), azIgn));
+          return el('div', { class: 'sd-voce' + (ignorata ? ' ignorata' : '') },
+            el('div', { class: 'item' }, el('div', { class: 'm' }, el('div', { class: 'd' }, v.testo), el('div', { class: 's' }, v.sotto)), azIgn));
+        }),
+        lista.length > 5 ? el('button', { class: 'link', type: 'button', onclick: () => { U.aperti[c.cod] = !aperto; renderSalute(); } },
+          aperto ? 'Mostra meno' : 'Mostra tutti (' + lista.length + ')') : null),
+      c.soloFoglio && n ? el('p', { class: 'note' }, 'Da correggere direttamente nel foglio ' + (c.cod.indexOf('st-') === 0 ? 'DB_Stock.' : c.cod === 'catx' ? 'Operazioni (o aggiungendo la sottocategoria in Categorie).' : 'Operazioni.')) : null);
+  };
+  fill($('sdBody'), [
+    el('p', { class: 'an-desc' }, 'Controlli automatici sui tuoi dati: doppioni, operazioni senza categoria, date o importi strani e incoerenze negli investimenti. Puoi correggere o eliminare un\'operazione da qui, oppure segnare un avviso come falso allarme con Ignora.'),
+    el('div', { class: 'kpis' },
+      kpi('Avvisi', String(totale), totale ? 'da controllare' : 'tutto in ordine', totale ? 'var(--s2)' : 'var(--in)'),
+      kpi('Importanti', String(alti), 'doppioni, senza categoria, date, conti, righe non valide'),
+      kpi('Operazioni controllate', String(S.an.ops.length), S.st1 ? S.st1.transazioni.length + ' transazioni di investimento' : ''),
+      kpi('Ignorati', String(ignorati), ignorati ? '' : 'nessun falso allarme segnato')),
+    el('div', { class: 'filters', style: 'margin-top:12px' },
+      el('button', { class: 'chip sm' + (U.mostraIgnorati ? ' on' : ''), type: 'button', onclick: () => { U.mostraIgnorati = !U.mostraIgnorati; renderSalute(); } }, 'Mostra anche gli ignorati'),
+      el('button', { class: 'chip sm', type: 'button', onclick: () => go('gc') }, 'Vai alla Quadratura giroconti')),
+    !conId ? el('div', { class: 'warn', style: 'margin-top:12px' }, 'Aggiorna Code.gs per poter modificare ed eliminare le operazioni da questa pagina.') : null,
+    ...sezioni.map(s => el('div', null, el('h3', { class: 'sd-sez' }, s.nome),
+      s.controlli.length ? el('div', { class: 'an-grid' }, s.controlli.slice().sort((a, b) => (b.attive.length > 0) - (a.attive.length > 0)).map(cardControllo))
+        : el('div', { class: 'card note' }, 'Dati degli investimenti non disponibili.')))
+  ]);
+  $('sdSrc').textContent = 'Fonte: foglio Operazioni e DB_Stock · aggiornato ' + new Date(S.an.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
 }
 
 /* ======================= Tema & avvio ======================= */

@@ -395,3 +395,17 @@ input.f.missing{border-color:var(--s2)}
 .bk-azioni{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px}
 .bk-azioni .btn{width:auto;padding:11px 16px}
 .tbl tfoot td{border-top:2px solid var(--line)}
+/* Salute dei dati */
+.sd-sez{font-size:15px;margin:22px 0 0;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.sd-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.sd-badge{min-width:30px;height:30px;padding:0 9px;border-radius:15px;display:inline-flex;align-items:center;justify-content:center;font-weight:750;font-size:14px;flex-shrink:0}
+.sd-badge.ok{background:color-mix(in srgb,var(--in) 16%,transparent);color:var(--in)}
+.sd-badge.ko{background:color-mix(in srgb,var(--s2) 18%,transparent);color:var(--btn-out)}
+.sd-badge.ko.liv-basso{background:var(--chip);color:var(--muted)}
+.sd-voce{border-top:1px solid var(--line);padding:4px 0}
+.sd-voce .item{border-bottom:0;flex-wrap:wrap}
+.sd-voce.ignorata{opacity:.55}
+.sd-az{display:flex;gap:6px;margin-left:auto}
+.sd-mod{font-size:12px;padding:5px 8px}
+.sd-foot{display:flex;justify-content:space-between;align-items:center;padding:0 0 6px}
+.sd-ign{font-size:13px}
