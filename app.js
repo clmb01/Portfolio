@@ -344,7 +344,7 @@ function renderRecent() {
     const del = el('button', { class: 'del' }, 'Elimina');
     del.onclick = () => askDelete(del, r);
     return el('div', { class: 'item' },
-      el('span', { class: 'dot', style: 'background:' + (r.importo < 0 ? 'var(--s2)' : 'var(--s1)') }),
+      el('span', { class: 'dot', style: 'background:' + (r.importo < 0 ? 'var(--s2)' : 'var(--in)') }),
       el('div', { class: 'm' }, el('div', { class: 'd' }, r.desc || r.cat), el('div', { class: 's' }, r.data + ' · ' + r.cat + ' · ' + r.conto)),
       el('div', { class: 'a' }, eur(r.importo)), del);
   }));
@@ -471,7 +471,7 @@ function renderAndamento() {
   const totE = rows.reduce((t, r) => t + r[4], 0), totU = rows.reduce((t, r) => t + r[5], 0), ris = totE - totU;
   const conDati = months.filter(k => byM[k].e || byM[k].u).length || 1;
   fill($('andKpis'), [
-    kpi('Entrate', eur0(totE), 'Media ' + eur0(totE / conDati) + '/mese', 'var(--s1)'),
+    kpi('Entrate', eur0(totE), 'Media ' + eur0(totE / conDati) + '/mese', 'var(--in)'),
     kpi('Uscite', eur0(totU), 'Media ' + eur0(totU / conDati) + '/mese', 'var(--s2)'),
     kpi('Risparmio', eur0(ris), 'Media ' + eur0(ris / conDati) + '/mese'),
     kpi('Tasso di risparmio', totE ? pct(ris / totE * 100, 1).replace('+', '') : '—', 'Quota delle entrate messa da parte')
@@ -484,7 +484,7 @@ function renderAndamento() {
   makeChart('chFlows', {
     type: 'bar',
     data: { labels, datasets: [
-      { label: 'Entrate', data: sE, backgroundColor: css('--s1'), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .72, barPercentage: .88 },
+      { label: 'Entrate', data: sE, backgroundColor: css('--in'), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .72, barPercentage: .88 },
       { label: 'Uscite', data: sU, backgroundColor: css('--s2'), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .72, barPercentage: .88 }
     ] },
     options: { interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: yEuro({ beginAtZero: true }) },
@@ -518,9 +518,9 @@ function renderAndamento() {
   rows.forEach(r => { if (r[4]) byIn[r[3]] = (byIn[r[3]] || 0) + r[4]; });
   const li = Object.entries(byIn).sort((a, b) => b[1] - a[1]);
   $('andSubIn').textContent = 'Per sottocategoria · totale ' + eur0(totE);
-  fill($('andCatsIn'), barList(li, totE));
+  fill($('andCatsIn'), barList(li, totE, null, null, 'in'));
 }
-function barList(list, total, onClick, selected) {
+function barList(list, total, onClick, selected, colore) {
   if (!list.length) return [el('div', { class: 'note' }, 'Nessun dato nel periodo')];
   const max = list[0][1] || 1;
   return list.map(([name, v]) => el('div', {
@@ -529,7 +529,7 @@ function barList(list, total, onClick, selected) {
   },
   el('div', { class: 'n' }, name),
   el('div', { class: 'v' }, eur0(v), el('small', null, total ? Math.round(v / total * 100) + '%' : '')),
-  el('div', { class: 'track' }, el('div', { class: 'fill', style: 'width:' + Math.max(.5, v / max * 100) + '%' }))));
+  el('div', { class: 'track' }, el('div', { class: 'fill' + (colore ? ' ' + colore : ''), style: 'width:' + Math.max(.5, v / max * 100) + '%' }))));
 }
 function renderExcl(btnId, boxId, chipsId, rerender) {
   const btn = $(btnId), box = $(boxId);
