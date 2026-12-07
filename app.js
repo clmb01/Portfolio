@@ -186,7 +186,7 @@ async function refreshAll(manual) {
   b.classList.add('spin');
   try {
     const init = await api('init');
-    S.cfg = { conti: init.conti, categorie: init.categorie, frequenti: init.frequenti, suggestions: init.suggestions, recent: init.recent };
+    S.cfg = { conti: init.conti, categorie: init.categorie, frequenti: init.frequenti, suggestions: init.suggestions, regole: init.regole || [], recent: init.recent };
     store.set('init', S.cfg);
     applyCfg();
     const st = await api('stats');
@@ -259,6 +259,7 @@ function applyCfg() {
   if (!F.conto || S.cfg.conti.indexOf(F.conto) < 0) F.conto = store.get('conto', null);
   if (S.cfg.conti.indexOf(F.conto) < 0) F.conto = S.cfg.conti[0];
   renderConti(); renderCats(); renderRecent(); validate();
+  costruisciIndiceCat();
 }
 function setSign(s, manual) {
   S.form.sign = s;
@@ -272,15 +273,18 @@ function setSign(s, manual) {
 $('sOut').onclick = () => setSign(-1, true);
 $('sIn').onclick = () => setSign(1, true);
 
-function setCategory(name) {
+function setCategory(name, auto) {
   if (!padreOf[name]) return;
   S.form.cat = name; S.form.padre = padreOf[name];
+  S.form.catAuto = !!auto; // scelta dall'app (suggerita) oppure dall'utente
+  if (!auto) S.form.catManuale = true;
+  renderCatSugg();
   if (!S.form.signTouched) setSign(INCOME.test(name) ? 1 : -1, false);
   renderCats(); validate();
 }
 function renderCats() {
   const F = S.form;
-  $('catSel').textContent = F.cat ? F.padre + ' › ' + F.cat : '';
+  fill($('catSel'), F.cat ? [F.padre + ' › ' + F.cat, F.catAuto ? el('span', { class: 'auto-tag' }, 'suggerita') : null] : []);
   fill($('freq'), S.cfg.frequenti.map(f => chip(f, f === F.cat, () => setCategory(f))));
   fill($('padri'), S.cfg.categorie.map(c => chip(c.padre, c.padre === F.padre, () => { F.padre = c.padre; renderCats(); }, 'sm')));
   const p = S.cfg.categorie.find(c => c.padre === F.padre);
@@ -302,7 +306,7 @@ $('date').onchange = renderDateChips;
 $('amount').oninput = validate;
 
 $('desc').oninput = () => {
-  validate();
+  validate(); suggerisciCategoria();
   const q = $('desc').value.trim().toLowerCase(), box = $('sugg');
   if (q.length < 2 || !S.cfg) { box.classList.add('hidden'); return; }
   const hits = S.cfg.suggestions.filter(s => s.d.toLowerCase().indexOf(q) >= 0).slice(0, 6);
@@ -312,6 +316,69 @@ $('desc').oninput = () => {
   box.classList.remove('hidden');
 };
 $('desc').onblur = () => { S.form.descToccata = true; validate(); setTimeout(() => $('sugg').classList.add('hidden'), 150); };
+/* ---- Categoria suggerita dalla descrizione (07/12/2026) ----
+   Fonti: descrizioni già usate (storico) e regole imparate dagli import (IM01).
+   Ogni parola della descrizione vota per le categorie in cui compare; le parole comuni a tante
+   categorie (es. "spesa") pesano meno. */
+const STOP = new Set('di da del della dello dei degli delle per con il lo la le gli un una uno e a in su al alla allo ai agli alle the and of to'.split(' '));
+const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const parole = t => norm(t).split(' ').filter(w => w.length >= 2 && !STOP.has(w) && !/^\d+$/.test(w));
+let indiceCat = { esatte: {}, token: {}, regole: [] };
+function costruisciIndiceCat() {
+  const esatte = {}, token = {};
+  (S.cfg.suggestions || []).forEach(x => {
+    if (!x.g || !padreOf[x.g]) return;
+    const n = x.n || 1, k = norm(x.d);
+    if (k) esatte[k] = x.g;
+    new Set(parole(x.d)).forEach(w => { const t = token[w] || (token[w] = {}); t[x.g] = (t[x.g] || 0) + n; });
+  });
+  const regole = (S.cfg.regole || []).filter(r => padreOf[r[1]]).map(r => ({ k: norm(r[0]), g: r[1], n: r[2] })).filter(r => r.k.length >= 3);
+  indiceCat = { esatte, token, regole };
+}
+function categorieSuggerite(testo) {
+  const k = norm(testo), ws = parole(testo);
+  if (k.length < 3) return [];
+  const punti = {}, motivo = {};
+  const add = (g, v, m) => { punti[g] = (punti[g] || 0) + v; if (!motivo[g]) motivo[g] = m; };
+  if (indiceCat.esatte[k]) add(indiceCat.esatte[k], 1000, 'già usata');
+  indiceCat.regole.forEach(r => { // regola IM01 contenuta nella descrizione (o viceversa, se scritta per intero)
+    if ((' ' + k + ' ').indexOf(' ' + r.k + ' ') >= 0 || (k.length >= 4 && r.k.indexOf(k) === 0)) add(r.g, 40 + Math.min(r.n, 20), 'regola import');
+  });
+  ws.forEach(w => {
+    let t = indiceCat.token[w];
+    if (!t && w.length >= 4) { // parola ancora incompleta: prefisso
+      const piena = Object.keys(indiceCat.token).find(x => x.indexOf(w) === 0);
+      t = piena ? indiceCat.token[piena] : null;
+    }
+    if (!t) return;
+    const cats = Object.keys(t), tot = cats.reduce((a, g) => a + t[g], 0);
+    cats.forEach(g => add(g, t[g] / tot * 10 / cats.length, 'storico'));
+  });
+  const ord = Object.keys(punti).sort((a, b) => punti[b] - punti[a]);
+  const tot = ord.reduce((a, g) => a + punti[g], 0);
+  return ord.slice(0, 3).map(g => ({ g, quota: punti[g] / tot, punti: punti[g], motivo: motivo[g] }));
+}
+function suggerisciCategoria() {
+  const F = S.form;
+  if (!S.cfg) return;
+  F.catSugg = categorieSuggerite($('desc').value);
+  const top = F.catSugg[0];
+  const sicura = top && (top.punti >= 40 || (top.quota >= 0.6 && top.punti >= 3));
+  if (!F.catManuale) {
+    if (sicura && F.cat !== top.g) setCategory(top.g, true);
+    else if (!sicura && F.catAuto) { F.cat = null; F.padre = null; F.catAuto = false; renderCats(); validate(); }
+  }
+  renderCatSugg();
+}
+function renderCatSugg() {
+  const F = S.form, box = $('catSugg'), lista = (F.catSugg || []);
+  box.classList.toggle('hidden', !lista.length);
+  if (!lista.length) return;
+  fill(box, [el('span', { class: 'cs-l' }, 'Categoria suggerita')].concat(lista.map(x =>
+    el('button', { type: 'button', class: 'chip sm' + (x.g === F.cat ? ' on' : ''), title: padreOf[x.g] + ' › ' + x.g + ' (' + x.motivo + ')',
+      onclick: () => { setCategory(x.g); validate(); } }, x.g))));
+}
+
 function pickSugg(h) {
   $('desc').value = h.d;
   $('sugg').classList.add('hidden');
@@ -374,6 +441,7 @@ function startEdit(r) {
   $('desc').value = r.desc || '';
   $('extra').value = r.extra || '';
   if (r.extra) $('extra').closest('details').open = true;
+  F.catSugg = []; renderCatSugg();
   if (padreOf[r.cat]) setCategory(r.cat); else { F.cat = r.cat; F.padre = r.padre || padreOf[r.cat] || ''; renderCats(); }
   if (S.cfg.conti.indexOf(r.conto) >= 0) setConto(r.conto);
   const d = isoDa(r); if (d) { $('date').value = d; renderDateChips(); }
@@ -391,6 +459,7 @@ function endEdit(reset) {
   if (reset) {
     $('amount').value = ''; $('desc').value = ''; $('extra').value = '';
     S.form.cat = null; S.form.padre = null; S.form.signTouched = false; S.form.descToccata = false;
+    S.form.catManuale = false; S.form.catAuto = false; S.form.catSugg = []; renderCatSugg();
     setSign(-1, false); setDate(0); renderCats();
   }
   renderRecent(); validate();
@@ -427,6 +496,7 @@ function afterSave(p) {
   renderRecent();
   $('amount').value = ''; $('desc').value = ''; $('extra').value = '';
   S.form.cat = null; S.form.padre = null; S.form.signTouched = false; S.form.descToccata = false;
+  S.form.catManuale = false; S.form.catAuto = false; S.form.catSugg = []; renderCatSugg();
   setSign(-1, false); renderCats(); validate();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
