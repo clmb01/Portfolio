@@ -53,7 +53,8 @@ button,input,select{font-family:inherit}
 
 /* ---------- Layout ---------- */
 .view{padding:0 12px}
-.grid{display:grid;gap:12px}
+.grid{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.stack{min-width:0}
 @media (min-width:900px){
   .grid.two{grid-template-columns:1fr 1fr}
   .grid.form{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:start}
@@ -305,3 +306,9 @@ mark{background:rgba(37,125,224,.18);color:inherit;border-radius:3px}
 /* ---------- Impostazioni: aspetto ---------- */
 .setup-theme{margin-top:26px;padding-top:18px;border-top:1px solid var(--line)}
 .setup-theme .seg.big button.on{background:var(--accent);color:var(--accent-ink)}
+
+/* ---------- Telefoni molto stretti ---------- */
+@media (max-width:360px){
+  .seg button{padding:8px 9px;font-size:13px}
+  .filters .seg{max-width:100%}
+}
