@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=22">
+<link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body>
 
@@ -72,6 +72,19 @@
       <button class="drawer-item" data-view="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6M3 12h6M3 19h6"/><path d="M13 5h8M15 12h6M15 19h6"/><path d="M11 5v14M11 12h2M11 19h2"/></svg><span>Categorie<small>Padre, sottocategorie e nuove voci</small></span></button>
       <button class="drawer-item" data-view="cc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>Conti correnti<small>Ultima operazione e ultimo import</small></span></button>
       <button class="drawer-item" data-view="gc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span>Quadratura giroconti<small>Giroconto OUT e IN abbinati</small></span></button>
+      <button class="drawer-item drawer-group" id="drawerAnBtn" aria-expanded="false" aria-controls="drawerAn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21H4V3"/><path d="M8 15l3-4 3 2 5-6"/></svg><span>Analisi<small>Strumenti per studiare l'andamento</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div id="drawerAn" class="drawer-sub hidden">
+        <button class="drawer-item sub" data-view="an-cf"><span>Cash flow per conto<small>Entrate, uscite e risparmio di un conto</small></span></button>
+        <button class="drawer-item sub" data-view="an-saldo"><span>Saldo dei conti<small>Saldo mese per mese e controllo con la banca</small></span></button>
+        <button class="drawer-item sub" data-view="an-fisse"><span>Spese fisse e variabili<small>Quanto costa vivere ogni mese</small></span></button>
+        <button class="drawer-item sub" data-view="an-ric"><span>Spese ricorrenti<small>Abbonamenti e spese che si ripetono</small></span></button>
+        <button class="drawer-item sub" data-view="an-cat"><span>Andamento categoria<small>Una categoria nel tempo</small></span></button>
+        <button class="drawer-item sub" data-view="an-yoy"><span>Anno su anno<small>Dall'inizio dell'anno contro l'anno prima</small></span></button>
+        <button class="drawer-item sub" data-view="an-stag"><span>Stagionalità<small>I mesi in cui spendi di più</small></span></button>
+        <button class="drawer-item sub" data-view="an-tasso"><span>Tasso di risparmio<small>Percentuale mese per mese</small></span></button>
+        <button class="drawer-item sub" data-view="an-budget"><span>Budget<small>Tetto mensile per categoria</small></span></button>
+        <button class="drawer-item sub" data-view="an-proj"><span>Proiezione del mese<small>Stima delle spese a fine mese</small></span></button>
+      </div>
       <button class="drawer-item drawer-group" id="drawerInvBtn" aria-expanded="false" aria-controls="drawerInv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M3 21h18"/></svg><span>Investimenti<small>DB_Stock: transazioni e prezzi</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
       <div id="drawerInv" class="drawer-sub hidden">
         <button class="drawer-item sub" data-view="st1"><span>Transazioni<small>ST01 · consulta, inserisci, duplica</small></span></button>
@@ -307,6 +320,13 @@
       <p class="note" id="gcSrc"></p>
     </section>
 
+    <!-- ---------- ANALISI ---------- -->
+    <section id="v-an" class="view hidden">
+      <div id="anFiltri" class="filters"></div>
+      <div id="anBody"></div>
+      <p class="note" id="anSrc"></p>
+    </section>
+
     <!-- ---------- INVESTIMENTI: TRANSAZIONI (ST01) ---------- -->
     <section id="v-st1" class="view hidden">
       <div class="kpis" id="st1Kpis"></div>
@@ -395,6 +415,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>

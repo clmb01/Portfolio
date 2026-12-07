@@ -136,7 +136,7 @@ $('cfgSave').onclick = async () => {
     $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
   } finally { $('cfgSave').disabled = false; }
 };
-$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'gc') loadGc(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else refreshAll(true); };
+$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'gc') loadGc(true, true); else if (S.view.indexOf('an-') === 0) loadAn(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else refreshAll(true); };
 
 function boot() {
   if (!store.get('cfg', null)) { showSetup(false); return; }
@@ -169,12 +169,15 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', st1: 'Transazioni', st2: 'Prezzi e sync', pat: 'Patrimonio' };
+const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', st1: 'Transazioni',
+  'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
+  'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', st2: 'Prezzi e sync', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(v) {
   S.view = v;
   document.querySelectorAll('#nav button, .drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'st1', 'st2', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+  const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
+  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'an', 'st1', 'st2', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
@@ -182,6 +185,7 @@ function go(v) {
   else if (v === 'gc') loadGc(true);
   else if (v === 'st1') loadSt1(false);
   else if (v === 'st2') loadSt2(true);
+  if (sezione === 'an') { setAnOpen(true); loadAn(false); }
   if (v === 'st1' || v === 'st2') setInvOpen(true);
   else if (v !== 'ins') renderStatsViews();
   window.scrollTo(0, 0);
@@ -206,6 +210,11 @@ function setInvOpen(open) {
   $('drawerInvBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
 }
 $('drawerInvBtn').onclick = () => setInvOpen($('drawerInv').classList.contains('hidden'));
+function setAnOpen(open) {
+  $('drawerAn').classList.toggle('hidden', !open);
+  $('drawerAnBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+$('drawerAnBtn').onclick = () => setAnOpen($('drawerAn').classList.contains('hidden'));
 
 /* ======================= INSERISCI ======================= */
 const INCOME = /( IN$|^Stipendio$|^Mensilità Extra$|^Dividenti$)/i;
@@ -1632,6 +1641,500 @@ function renderSt2() {
     new Date(P.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
 }
 
+/* ======================= ANALISI ======================= */
+// Tutte le analisi lavorano sulle operazioni (data, conto, importo, sottocategoria, padre, descrizione)
+// mandate dallo script; le impostazioni (saldi iniziali, budget, fisse) stanno in AN01_Impostazioni_Analisi.
+const TRASF = 'Trasferimenti';
+S.an = store.get('an', null);
+S.anUi = { conto: null, anno: null, range: 24, metrica: 'uscite', cat: null, mese: null, controllo: '' };
+let anLoading = false;
+
+async function loadAn(force, manual) {
+  if (S.an) renderAn(); else { fill($('anFiltri'), []); fill($('anBody'), [el('div', { class: 'skeleton' })]); }
+  if (anLoading || (!force && S.an && Date.now() - (S.an.ts || 0) < 3 * 60e3)) return;
+  anLoading = true; $('btnRefresh').classList.add('spin');
+  try {
+    const r = await api('analisi');
+    S.an = { ops: r.ops, conti: r.conti, imp: r.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {} }, oggi: r.oggi, ts: Date.now() };
+    store.set('an', S.an);
+    if (S.view.indexOf('an-') === 0) renderAn();
+    if (manual) toast('Dati delle analisi aggiornati');
+  } catch (e) {
+    toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
+    if (!S.an) fill($('anBody'), [el('div', { class: 'card note' }, 'Analisi non disponibili: ' + e.message)]);
+  } finally { anLoading = false; $('btnRefresh').classList.remove('spin'); }
+}
+async function anSalva(tipo, chiave, valore) {
+  const r = await api('anSet', { tipo, chiave, valore });
+  if (!S.an.imp[tipo]) S.an.imp[tipo] = {};
+  if (r.valore === null) delete S.an.imp[tipo][chiave]; else S.an.imp[tipo][chiave] = r.valore;
+  store.set('an', S.an);
+  return r;
+}
+
+/* --- dati comuni --- */
+let anCache = { ts: null, ops: null };
+function anOps() {
+  if (anCache.ts === S.an.ts && anCache.ops) return anCache.ops;
+  const ops = S.an.ops.map(o => {
+    const y = Number(o[0].slice(0, 4)), m = Number(o[0].slice(5, 7)), g = Number(o[0].slice(8, 10));
+    return { d: o[0], y, m, g, k: mk(y, m), conto: o[1], imp: o[2], fig: o[3], pad: o[4] || '—', desc: o[5] };
+  });
+  anCache = { ts: S.an.ts, ops };
+  return ops;
+}
+const anOggi = () => { const [y, m, g] = S.an.oggi.split('-').map(Number); return { y, m, g, k: mk(y, m) }; };
+function anUltimoMese() { const ops = anOps(); return ops.length ? Math.max(...ops.map(o => o.k)) : anOggi().k; }
+// ultimo mese COMPLETO: il mese in corso è parziale e falserebbe medie e confronti
+function anMeseCompleto() { return Math.min(anUltimoMese(), anOggi().k - 1); }
+const etichettaMese = (k, conAnno) => MESI[k % 12] + (conAnno === false ? '' : ' ' + String(Math.floor(k / 12)).slice(2));
+const escluse = () => new Set(S.excl);
+const spesa = o => !escluse().has(o.pad); // per le analisi di spesa valgono le esclusioni di Andamento
+function sel(id, opts, value, onchange, label) {
+  const s = el('select', { id, class: 'sel', 'aria-label': label || '' }, opts.map(o => el('option', { value: o[0] }, o[1])));
+  s.value = value; s.onchange = () => onchange(s.value);
+  return s;
+}
+function segEl(opts, value, onchange) {
+  return el('div', { class: 'seg' }, opts.map(o => el('button', { type: 'button', class: o[0] === value ? 'on' : '', onclick: () => onchange(o[0]) }, o[1])));
+}
+const card = (cls, ...kids) => el('div', { class: 'card' + (cls ? ' ' + cls : '') }, ...kids);
+const chartBox = (id, tall) => el('div', { class: 'chart' + (tall ? ' tall' : '') }, el('canvas', { id }));
+const legenda = items => el('div', { class: 'legend' }, items.map(i => el('span', null, el('i', { class: i.bar ? 'bar' : '', style: 'background:' + i.col + (i.dash ? ';background:repeating-linear-gradient(90deg,' + i.col + ' 0 4px,transparent 4px 7px)' : '') }), i.t)));
+const contoPredefinito = () => S.an.conti.find(c => /hype/i.test(c)) || S.an.conti[0];
+const notaEscluse = () => 'Escluse le categorie ' + (S.excl.length ? S.excl.join(', ') : '—') + ' (come in Andamento, dove puoi cambiarle).';
+const barOpts = { borderRadius: 4, borderSkipped: 'start', categoryPercentage: .72, barPercentage: .88 };
+const lineDs = (label, data, col, extra) => Object.assign({ type: 'line', label, data, borderColor: col, backgroundColor: col, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5,
+  pointHoverBorderWidth: 2, pointHoverBorderColor: css('--card'), tension: .25, spanGaps: true }, extra || {});
+const optsIndex = (yExtra) => ({ interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: yEuro(yExtra) }, plugins: { tooltip: ttEur } });
+
+function renderAn() {
+  if (!S.an) return;
+  chartDefaults();
+  const v = S.view;
+  const fn = { 'an-cf': anCashFlow, 'an-saldo': anSaldo, 'an-fisse': anFisse, 'an-ric': anRicorrenti, 'an-cat': anCategoria,
+    'an-yoy': anYoY, 'an-stag': anStagionalita, 'an-tasso': anTasso, 'an-budget': anBudget, 'an-proj': anProiezione }[v];
+  fill($('anFiltri'), []);
+  if (fn) fn();
+  $('anSrc').textContent = 'Fonte: foglio Operazioni (' + S.an.ops.length + ' operazioni) · aggiornato ' +
+    new Date(S.an.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
+}
+
+/* 1 ─ Cash flow per conto ─────────────────────────────────────────── */
+function anCashFlow() {
+  const U = S.anUi, ops = anOps();
+  if (!U.conto || S.an.conti.indexOf(U.conto) < 0) U.conto = contoPredefinito();
+  const anni = [...new Set(ops.map(o => o.y))].sort((a, b) => b - a);
+  if (!U.anno || anni.indexOf(Number(U.anno)) < 0) U.anno = String(anni[0] || anOggi().y);
+  fill($('anFiltri'), [
+    sel('anConto', S.an.conti.map(c => [c, c]), U.conto, x => { U.conto = x; renderAn(); }, 'Conto'),
+    sel('anAnno', anni.map(a => [String(a), String(a)]), U.anno, x => { U.anno = x; renderAn(); }, 'Anno')
+  ]);
+  const y = Number(U.anno), mesi = Array.from({ length: 12 }, (_, i) => mk(y, i + 1));
+  const M = {}; mesi.forEach(k => { M[k] = { e: 0, u: 0, gi: 0, go: 0 }; });
+  ops.filter(o => o.conto === U.conto && o.y === y).forEach(o => {
+    const r = M[o.k];
+    if (o.pad === TRASF) { if (o.imp > 0) r.gi += o.imp; else r.go -= o.imp; }
+    else if (o.imp > 0) r.e += o.imp; else r.u -= o.imp;
+  });
+  const tot = mesi.reduce((t, k) => ({ e: t.e + M[k].e, u: t.u + M[k].u, gi: t.gi + M[k].gi, go: t.go + M[k].go }), { e: 0, u: 0, gi: 0, go: 0 });
+  const ris = tot.e - tot.u, varz = ris + tot.gi - tot.go;
+  const r2 = n => Math.round(n * 100) / 100;
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi('Totale entrate', eur0(tot.e), U.conto + ' · ' + y, 'var(--in)'),
+      kpi('Totale uscite', eur0(tot.u), U.conto + ' · ' + y, 'var(--s2)'),
+      kpi('Risparmio netto', signed(ris), 'entrate − uscite, senza giroconti', 'var(--s1)'),
+      kpi('Variazione del conto', signed(varz), 'giroconti: +' + eur0(tot.gi) + ' / −' + eur0(tot.go))),
+    el('div', { class: 'an-grid' },
+      card('', el('p', { class: 'ct' }, 'Entrate, uscite e risparmio netto'),
+        el('p', { class: 'cs' }, U.conto + ', ' + y + ' · la linea tratteggiata comprende anche i giroconti, cioè quanto è cambiato davvero il saldo del conto'),
+        legenda([{ t: 'Entrate', col: 'var(--in)', bar: 1 }, { t: 'Uscite', col: 'var(--s2)', bar: 1 }, { t: 'Risparmio netto', col: 'var(--s1)' }, { t: 'Variazione del conto', col: 'var(--muted)', dash: 1 }]),
+        chartBox('anCf', true)),
+      card('', el('p', { class: 'ct' }, 'Mese per mese'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
+        el('thead', null, el('tr', null, ['Mese', 'Entrate', 'Uscite', 'Risparmio', 'Giroconti', 'Variazione'].map(h => el('th', null, h)))),
+        el('tbody', null, mesi.filter(k => M[k].e || M[k].u || M[k].gi || M[k].go).map(k => {
+          const r = M[k], rs = r.e - r.u, g = r.gi - r.go;
+          return el('tr', null, el('td', null, MESI_LUNGHI[k % 12]), el('td', null, eur(r.e)), el('td', null, eur(r.u)), el('td', null, signed(rs)), el('td', null, g ? signed(g) : '—'), el('td', null, signed(rs + g)));
+        }))))),
+      el('p', { class: 'note' }, 'Entrate e uscite comprendono tutto quello che passa dal conto (anche gli investimenti), tranne i giroconti tra i tuoi conti, mostrati a parte.'))
+  ]);
+  makeChart('anCf', {
+    type: 'bar',
+    data: { labels: mesi.map(k => MESI[k % 12]), datasets: [
+      Object.assign({ label: 'Entrate', data: mesi.map(k => r2(M[k].e)), backgroundColor: css('--in'), order: 2 }, barOpts),
+      Object.assign({ label: 'Uscite', data: mesi.map(k => r2(M[k].u)), backgroundColor: css('--s2'), order: 2 }, barOpts),
+      lineDs('Risparmio netto', mesi.map(k => r2(M[k].e - M[k].u)), css('--s1'), { order: 1, pointRadius: 3 }),
+      lineDs('Variazione del conto', mesi.map(k => r2(M[k].e - M[k].u + M[k].gi - M[k].go)), css('--muted'), { order: 0, borderDash: [5, 4] })
+    ] },
+    options: optsIndex()
+  });
+}
+
+/* 2 ─ Saldo dei conti ─────────────────────────────────────────────── */
+function anSaldo() {
+  const U = S.anUi, ops = anOps(), imp = S.an.imp.saldo_iniziale || {};
+  if (!U.conto || S.an.conti.indexOf(U.conto) < 0) U.conto = contoPredefinito();
+  fill($('anFiltri'), [
+    sel('anConto', S.an.conti.map(c => [c, c]), U.conto, x => { U.conto = x; U.controllo = ''; renderAn(); }, 'Conto'),
+    segEl([[12, '1 anno'], [24, '2 anni'], [0, 'Tutto']], U.range, x => { U.range = x; renderAn(); })
+  ]);
+  const riepilogo = S.an.conti.map(c => {
+    const mine = ops.filter(o => o.conto === c);
+    const mov = mine.reduce((t, o) => t + o.imp, 0), ini = Number(imp[c]) || 0;
+    return { c, n: mine.length, mov, ini, saldo: ini + mov, prima: mine.reduce((m, o) => (!m || o.d < m ? o.d : m), null), ultima: mine.reduce((m, o) => (!m || o.d > m ? o.d : m), null) };
+  });
+  const R = riepilogo.find(r => r.c === U.conto);
+  const mine = ops.filter(o => o.conto === U.conto);
+  // saldo a fine mese
+  const ks = mine.map(o => o.k);
+  const fine = ks.length ? Math.max(Math.max(...ks), anOggi().k) : anOggi().k;
+  const inizio = ks.length ? Math.min(...ks) : fine;
+  const perMese = {}; mine.forEach(o => { perMese[o.k] = (perMese[o.k] || 0) + o.imp; });
+  const tutti = []; let acc = R.ini;
+  for (let k = inizio; k <= fine; k++) { acc += perMese[k] || 0; tutti.push({ k, s: Math.round(acc * 100) / 100 }); }
+  const vis = U.range ? tutti.slice(-U.range) : tutti;
+  const s12 = tutti.length > 12 ? tutti[tutti.length - 13].s : R.ini;
+  const reale = parseNum(U.controllo);
+  const diffReale = isFinite(reale) ? Math.round((R.saldo - reale) * 100) / 100 : null;
+  const inp = el('input', { class: 'f', inputmode: 'decimal', value: imp[U.conto] !== undefined ? String(imp[U.conto]).replace('.', ',') : '', placeholder: '0,00', 'aria-label': 'Saldo iniziale' });
+  const btn = el('button', { class: 'btn', onclick: async () => {
+    const t = inp.value.trim(), n = t === '' ? '' : parseNum(t);
+    if (t !== '' && !isFinite(n)) { toast('Importo non valido', true); return; }
+    btn.disabled = true;
+    try { await anSalva('saldo_iniziale', U.conto, n); toast('Saldo iniziale di ' + U.conto + ' salvato'); renderAn(); }
+    catch (e) { toast('Errore: ' + e.message, true); } finally { btn.disabled = false; }
+  } }, 'Salva');
+  const ctrl = el('input', { class: 'f', inputmode: 'decimal', value: U.controllo, placeholder: 'Saldo in banca, es. 1250,40', 'aria-label': 'Saldo reale' });
+  ctrl.onchange = () => { U.controllo = ctrl.value; renderAn(); };
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi('Saldo calcolato', eur(R.saldo), U.conto + (R.ultima ? ' · ultima operazione ' + fmtD(R.ultima) : ''), 'var(--s1)'),
+      kpi('Saldo iniziale', eur(R.ini), R.prima ? 'prima del ' + fmtD(R.prima) : 'nessuna operazione'),
+      kpi('Variazione 12 mesi', signed(R.saldo - s12), ''),
+      kpi('Operazioni', String(R.n), 'registrate su ' + U.conto)),
+    el('div', { class: 'an-grid two' },
+      card('span2', el('p', { class: 'ct' }, 'Saldo a fine mese'), el('p', { class: 'cs' }, U.conto + ' · saldo iniziale + tutti i movimenti, giroconti compresi'), chartBox('anSaldo')),
+      card('', el('p', { class: 'ct' }, 'Saldo iniziale'),
+        el('p', { class: 'cs' }, 'Il saldo di ' + U.conto + ' prima della prima operazione registrata' + (R.prima ? ' (' + fmtD(R.prima) + ')' : '') + '. Viene salvato e vale su tutti i dispositivi.'),
+        el('div', { class: 'an-input' }, inp, btn)),
+      card(diffReale !== null && Math.abs(diffReale) >= 0.01 ? 'issue' : (diffReale !== null ? 'ok-box' : ''), el('p', { class: 'ct' }, 'Controllo con la banca'),
+        el('p', { class: 'cs' }, 'Scrivi il saldo che vedi oggi nell\'app della banca: lo confronto con quello calcolato. Non viene salvato.'),
+        el('div', { class: 'an-input' }, ctrl),
+        diffReale === null ? null : el('p', { class: 'an-msg' }, Math.abs(diffReale) < 0.01 ? el('b', null, 'Torna al centesimo.') :
+          [el('b', null, 'Differenza ' + signed(diffReale) + '. '), diffReale > 0 ? 'Il saldo calcolato è più alto: forse manca qualche uscita, oppure il saldo iniziale è troppo alto.' : 'Il saldo calcolato è più basso: forse manca qualche entrata, oppure il saldo iniziale è troppo basso.'])),
+      card('span2', el('p', { class: 'ct' }, 'Tutti i conti'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
+        el('thead', null, el('tr', null, ['Conto', 'Saldo iniziale', 'Movimenti', 'Saldo calcolato'].map(h => el('th', null, h)))),
+        el('tbody', null, riepilogo.map(r => el('tr', null, el('td', null, r.c), el('td', null, eur(r.ini)), el('td', null, signed(r.mov)), el('td', null, el('b', null, eur(r.saldo))))),
+          el('tr', null, el('td', null, el('b', null, 'Totale')), el('td', null, eur(riepilogo.reduce((t, r) => t + r.ini, 0))), el('td', null, signed(riepilogo.reduce((t, r) => t + r.mov, 0))),
+            el('td', null, el('b', null, eur(riepilogo.reduce((t, r) => t + r.saldo, 0)))))))),
+        el('p', { class: 'note' }, 'Senza saldo iniziale il saldo calcolato parte da zero: impostalo per ogni conto per avere valori confrontabili con la banca.')))
+  ]);
+  makeChart('anSaldo', { type: 'line', data: { labels: vis.map(x => etichettaMese(x.k)), datasets: [lineDs('Saldo', vis.map(x => x.s), css('--s1'))] }, options: optsIndex() });
+}
+
+/* 3 ─ Spese fisse e variabili ─────────────────────────────────────── */
+function eFissa(fig, pad) {
+  const m = S.an.imp.fissa || {};
+  if (m[fig] !== undefined) return { fissa: Number(m[fig]) === 1, auto: false };
+  return { fissa: pad === 'Abbonamenti' || /fisso|fissa|canone|affitto|mutuo|assicuraz|bollett|condominio|psicolog|telefon|internet|palestra/i.test(fig), auto: true };
+}
+function anFisse() {
+  const ops = anOps(), fine = anMeseCompleto(), mesi = Array.from({ length: 12 }, (_, i) => fine - 11 + i), set = new Set(mesi);
+  const usc = ops.filter(o => o.imp < 0 && spesa(o) && set.has(o.k));
+  const M = {}; mesi.forEach(k => { M[k] = { f: 0, v: 0 }; });
+  const perFig = {};
+  usc.forEach(o => {
+    const c = eFissa(o.fig, o.pad);
+    if (c.fissa) M[o.k].f -= o.imp; else M[o.k].v -= o.imp;
+    const p = perFig[o.fig] || (perFig[o.fig] = { fig: o.fig, pad: o.pad, tot: 0 });
+    p.tot -= o.imp;
+  });
+  const totF = mesi.reduce((t, k) => t + M[k].f, 0), totV = mesi.reduce((t, k) => t + M[k].v, 0);
+  const attivi = mesi.filter(k => M[k].f || M[k].v).length || 1;
+  const righe = Object.values(perFig).sort((a, b) => a.pad.localeCompare(b.pad) || b.tot - a.tot);
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi('Spese fisse', eur0(totF / attivi) + '/mese', eur0(totF) + ' negli ultimi 12 mesi', 'var(--s1)'),
+      kpi('Spese variabili', eur0(totV / attivi) + '/mese', eur0(totV) + ' negli ultimi 12 mesi', 'var(--s2)'),
+      kpi('Quota fissa', (totF + totV) ? Math.round(totF / (totF + totV) * 100) + '%' : '—', 'delle uscite'),
+      kpi('Costo per vivere', eur0((totF + totV) / attivi) + '/mese', 'media di fisse + variabili')),
+    el('div', { class: 'an-grid' },
+      card('', el('p', { class: 'ct' }, 'Fisse e variabili, mese per mese'), el('p', { class: 'cs' }, 'Ultimi 12 mesi completi · ' + notaEscluse()),
+        legenda([{ t: 'Fisse', col: 'var(--s1)', bar: 1 }, { t: 'Variabili', col: 'var(--s2)', bar: 1 }]), chartBox('anFisse')),
+      card('', el('p', { class: 'ct' }, 'Quali spese sono fisse?'),
+        el('p', { class: 'cs' }, 'Proposta automatica per abbonamenti, canoni, affitto, bollette e simili: cambiala toccando Fissa o Variabile. La scelta viene salvata.'),
+        righe.length ? righe.map(r => {
+          const c = eFissa(r.fig, r.pad);
+          const salva = async val => { try { await anSalva('fissa', r.fig, val); renderAn(); } catch (e) { toast('Errore: ' + e.message, true); } };
+          return el('div', { class: 'class-row' },
+            el('div', { class: 'n' }, r.fig, el('small', null, r.pad + ' · ' + eur0(r.tot) + ' in 12 mesi' + (c.auto ? ' · proposta automatica' : ''))),
+            el('div', { class: 'seg' },
+              el('button', { type: 'button', class: 'fx' + (c.fissa ? ' on' : ''), onclick: () => salva(1) }, 'Fissa'),
+              el('button', { type: 'button', class: 'vr' + (!c.fissa ? ' on' : ''), onclick: () => salva(0) }, 'Variabile')));
+        }) : el('div', { class: 'note' }, 'Nessuna uscita negli ultimi 12 mesi')))
+  ]);
+  makeChart('anFisse', { type: 'bar', data: { labels: mesi.map(k => etichettaMese(k)), datasets: [
+    Object.assign({ label: 'Fisse', data: mesi.map(k => Math.round(M[k].f * 100) / 100), backgroundColor: css('--s1') }, barOpts),
+    Object.assign({ label: 'Variabili', data: mesi.map(k => Math.round(M[k].v * 100) / 100), backgroundColor: css('--s2') }, barOpts)] }, options: optsIndex({ beginAtZero: true }) });
+}
+
+/* 4 ─ Spese ricorrenti ────────────────────────────────────────────── */
+const normDesc = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/\b(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\b/g, ' ')
+  .replace(/[^a-z]+/g, ' ').replace(/\s+/g, ' ').trim();
+function anRicorrenti() {
+  const ops = anOps(), fine = anMeseCompleto(), da = fine - 11;
+  const usc = ops.filter(o => o.imp < 0 && spesa(o) && o.k >= da && o.k <= fine);
+  const gruppi = {};
+  usc.forEach(o => {
+    const key = normDesc(o.desc) || ('cat:' + o.fig);
+    const g = gruppi[key] || (gruppi[key] = { key, desc: o.desc || o.fig, fig: o.fig, conto: o.conto, imp: [], mesi: new Set(), ultima: o.d });
+    g.imp.push(-o.imp); g.mesi.add(o.k); if (o.d > g.ultima) { g.ultima = o.d; g.desc = o.desc || o.fig; }
+  });
+  const ric = Object.values(gruppi).map(g => {
+    const n = g.imp.length, media = g.imp.reduce((t, x) => t + x, 0) / n;
+    const sd = Math.sqrt(g.imp.reduce((t, x) => t + (x - media) * (x - media), 0) / n);
+    return Object.assign(g, { n, media, cv: media ? sd / media : 0, nm: g.mesi.size, tot: g.imp.reduce((t, x) => t + x, 0) });
+  }).filter(g => g.nm >= 3 && g.cv <= 0.35 && g.n / g.nm <= 1.5)
+    .sort((a, b) => b.tot - a.tot);
+  const mensile = ric.filter(g => g.nm >= 10).reduce((t, g) => t + g.media, 0);
+  const annuo = ric.reduce((t, g) => t + g.tot, 0);
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi('Spese ricorrenti', String(ric.length), 'trovate negli ultimi 12 mesi'),
+      kpi('Costo annuo', eur0(annuo), 'somma degli ultimi 12 mesi', 'var(--s2)'),
+      kpi('Ogni mese', eur0(mensile), 'quelle presenti in almeno 10 mesi su 12'),
+      kpi('Quota sulle uscite', (() => { const t = usc.reduce((s, o) => s - o.imp, 0); return t ? Math.round(annuo / t * 100) + '%' : '—'; })(), 'delle uscite degli ultimi 12 mesi')),
+    el('div', { class: 'an-grid' }, card('', el('p', { class: 'ct' }, 'Elenco'),
+      el('p', { class: 'cs' }, 'Uscite con la stessa descrizione in almeno 3 mesi diversi e importo simile ogni volta · ' + notaEscluse()),
+      ric.length ? ric.map(g => el('div', { class: 'gc-item' },
+        el('div', { class: 'n' }, g.desc),
+        el('div', { class: 'v' }, eur0(g.tot) + '/anno'),
+        el('div', { class: 'd' }, 'circa ' + eur(g.media) + ' · in ' + g.nm + (g.nm === 1 ? ' mese' : ' mesi') + ' su 12 · ' + g.fig + ' · ' + g.conto + ' · ultima ' + fmtD(g.ultima))))
+        : el('div', { class: 'note' }, 'Nessuna spesa ricorrente trovata negli ultimi 12 mesi.')))
+  ]);
+}
+
+/* 5 ─ Andamento di una categoria ──────────────────────────────────── */
+function anCategoria() {
+  const U = S.anUi, ops = anOps(), fine = anMeseCompleto();
+  const padri = {};
+  ops.forEach(o => { (padri[o.pad] = padri[o.pad] || new Set()).add(o.fig); });
+  const lista = Object.keys(padri).sort((a, b) => a.localeCompare(b));
+  if (!U.cat) { // di partenza: la categoria padre con più uscite negli ultimi 12 mesi
+    const t = {}; ops.filter(o => o.imp < 0 && spesa(o) && o.k > fine - 12).forEach(o => { t[o.pad] = (t[o.pad] || 0) - o.imp; });
+    U.cat = 'P:' + (Object.keys(t).sort((a, b) => t[b] - t[a])[0] || lista[0]);
+  }
+  const selCat = el('select', { class: 'sel', 'aria-label': 'Categoria' }, lista.map(p => el('optgroup', { label: p },
+    el('option', { value: 'P:' + p }, 'Tutta ' + p), [...padri[p]].sort().map(f => el('option', { value: 'F:' + f }, f)))));
+  selCat.value = U.cat; selCat.onchange = () => { U.cat = selCat.value; renderAn(); };
+  fill($('anFiltri'), [selCat]);
+  const [tipo, nome] = [U.cat.slice(0, 1), U.cat.slice(2)];
+  const mine = ops.filter(o => tipo === 'P' ? o.pad === nome : o.fig === nome);
+  const netto = mine.reduce((t, o) => t + o.imp, 0), entrata = netto > 0;
+  const val = o => entrata ? o.imp : -o.imp;
+  const M = {}; mine.forEach(o => { M[o.k] = (M[o.k] || 0) + val(o); });
+  const mesi = Array.from({ length: 24 }, (_, i) => fine - 23 + i);
+  const serie = mesi.map(k => Math.round((M[k] || 0) * 100) / 100);
+  const mobile = mesi.map((k, i) => i < 2 ? null : Math.round((serie[i] + serie[i - 1] + serie[i - 2]) / 3 * 100) / 100);
+  const ult12 = serie.slice(-12), prec12 = serie.slice(0, 12);
+  const s12 = ult12.reduce((t, x) => t + x, 0), sp12 = prec12.reduce((t, x) => t + x, 0);
+  const ultimo = serie[serie.length - 1], annoPrima = serie[serie.length - 13];
+  const col = entrata ? css('--in') : css('--s2');
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi('Media mensile', eur0(s12 / 12), 'ultimi 12 mesi', entrata ? 'var(--in)' : 'var(--s2)'),
+      kpi('Totale 12 mesi', eur0(s12), sp12 ? pct((s12 - sp12) / sp12 * 100, 0) + ' rispetto ai 12 mesi prima' : ''),
+      kpi(etichettaMese(fine), eur0(ultimo), 'ultimo mese completo'),
+      kpi('Un anno prima', eur0(annoPrima), annoPrima ? pct((ultimo - annoPrima) / annoPrima * 100, 0) + ' di variazione' : '')),
+    el('div', { class: 'an-grid' },
+      card('', el('p', { class: 'ct' }, (tipo === 'P' ? 'Categoria ' : 'Sottocategoria ') + nome), el('p', { class: 'cs' }, (entrata ? 'Entrate' : 'Uscite') + ' degli ultimi 24 mesi, con la media degli ultimi 3 mesi'),
+        legenda([{ t: entrata ? 'Entrate del mese' : 'Uscite del mese', col: entrata ? 'var(--in)' : 'var(--s2)', bar: 1 }, { t: 'Media 3 mesi', col: 'var(--s1)' }]), chartBox('anCat')),
+      card('', el('p', { class: 'ct' }, 'Confronto con l\'anno prima'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
+        el('thead', null, el('tr', null, ['Mese', 'Ultimi 12 mesi', 'Anno prima', 'Differenza'].map(h => el('th', null, h)))),
+        el('tbody', null, mesi.slice(-12).reverse().map(k => { const a = M[k] || 0, b = M[k - 12] || 0;
+          return el('tr', null, el('td', null, MESI_LUNGHI[k % 12] + ' ' + Math.floor(k / 12)), el('td', null, eur(a)), el('td', null, eur(b)), el('td', null, (a || b) ? signed(a - b) : '—')); }))))))
+  ]);
+  makeChart('anCat', { type: 'bar', data: { labels: mesi.map(k => etichettaMese(k)), datasets: [
+    Object.assign({ label: entrata ? 'Entrate' : 'Uscite', data: serie, backgroundColor: col, order: 2 }, barOpts),
+    lineDs('Media 3 mesi', mobile, css('--s1'), { order: 1 })] }, options: optsIndex({ beginAtZero: true }) });
+}
+
+/* 6 ─ Anno su anno (cumulato) ─────────────────────────────────────── */
+function anYoY() {
+  const U = S.anUi, ops = anOps(), fine = anUltimoMese();
+  const yC = Math.floor(fine / 12), yP = yC - 1, mFine = fine % 12; // mese 0-based fino a cui confrontare
+  fill($('anFiltri'), [segEl([['uscite', 'Uscite'], ['entrate', 'Entrate'], ['risparmio', 'Risparmio']], U.metrica, x => { U.metrica = x; renderAn(); })]);
+  const valore = o => U.metrica === 'uscite' ? (o.imp < 0 ? -o.imp : 0) : U.metrica === 'entrate' ? (o.imp > 0 ? o.imp : 0) : o.imp;
+  // anno precedente: il mese in corso viene tagliato allo stesso giorno di oggi, per confrontare alla stessa data
+  const oggi = anOggi(), taglio = o => !(o.y === yP && o.m === oggi.m && fine === oggi.k && o.g > oggi.g);
+  const mens = (y, cut) => { const a = Array(12).fill(0); ops.filter(o => o.y === y && spesa(o) && (!cut || taglio(o))).forEach(o => { a[o.m - 1] += valore(o); }); return a; };
+  const cum = a => a.reduce((r, x, i) => (r.push((r[i - 1] || 0) + x), r), []).map(x => Math.round(x * 100) / 100);
+  const aC = mens(yC), aP = mens(yP, true), cC = cum(aC), cP = cum(aP), cPint = cum(mens(yP));
+  const ytdC = cC[mFine], ytdP = cP[mFine], d = ytdC - ytdP;
+  const nome = { uscite: 'Uscite', entrate: 'Entrate', risparmio: 'Risparmio' }[U.metrica];
+  const buono = U.metrica === 'uscite' ? d < 0 : d > 0;
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi(nome + ' ' + yC, eur0(ytdC), 'dal 1 gennaio ' + (fine === oggi.k ? 'al ' + oggi.g + ' ' + MESI_LUNGHI[mFine].toLowerCase() : 'a fine ' + MESI_LUNGHI[mFine].toLowerCase()), 'var(--s1)'),
+      kpi(nome + ' ' + yP, eur0(ytdP), 'stesso periodo, stessa data', 'var(--cmpB)'),
+      kpi('Differenza', signed(d), ytdP ? pct(d / Math.abs(ytdP) * 100, 1) + (buono ? ' · meglio dell\'anno prima' : ' · peggio dell\'anno prima') : ''),
+      kpi(nome + ' ' + yP + ' intero', eur0(cPint[11]), 'tutto l\'anno')),
+    el('div', { class: 'an-grid' },
+      card('', el('p', { class: 'ct' }, nome + ' cumulate dall\'inizio dell\'anno'), el('p', { class: 'cs' }, yC + ' contro ' + yP + ' · ' + notaEscluse()),
+        legenda([{ t: String(yC), col: 'var(--s1)' }, { t: String(yP), col: 'var(--cmpB)', dash: 1 }]), chartBox('anYoy', true)))
+  ]);
+  makeChart('anYoy', { type: 'line', data: { labels: MESI, datasets: [
+    lineDs(String(yC), cC.map((x, i) => i <= mFine ? x : null), css('--s1'), { pointRadius: 2 }),
+    lineDs(String(yP), cPint, css('--cmpB'), { borderDash: [5, 4] })] }, options: optsIndex() });
+}
+
+/* 7 ─ Stagionalità ────────────────────────────────────────────────── */
+function anStagionalita() {
+  const U = S.anUi, ops = anOps(), fine = anMeseCompleto(), yC = Math.floor(fine / 12);
+  if (U.metrica === 'risparmio') U.metrica = 'uscite';
+  fill($('anFiltri'), [segEl([['uscite', 'Uscite'], ['entrate', 'Entrate']], U.metrica, x => { U.metrica = x; renderAn(); })]);
+  const usc = U.metrica === 'uscite';
+  const per = {}; // anno -> [12]
+  ops.filter(o => spesa(o) && (usc ? o.imp < 0 : o.imp > 0)).forEach(o => { (per[o.y] = per[o.y] || Array(12).fill(0))[o.m - 1] += Math.abs(o.imp); });
+  const anniPrec = Object.keys(per).map(Number).filter(y => y < yC).sort();
+  const media = Array.from({ length: 12 }, (_, i) => { const v = anniPrec.map(y => per[y][i]).filter(x => x > 0); return v.length ? Math.round(v.reduce((t, x) => t + x, 0) / v.length * 100) / 100 : null; });
+  const corr = (per[yC] || Array(12).fill(0)).map((x, i) => i <= fine % 12 ? Math.round(x * 100) / 100 : null);
+  const valide = media.map((v, i) => [v, i]).filter(x => x[0] !== null);
+  const max = valide.sort((a, b) => b[0] - a[0])[0], min = valide[valide.length - 1];
+  const mm = valide.length ? valide.reduce((t, x) => t + x[0], 0) / valide.length : 0;
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi('Mese più ' + (usc ? 'caro' : 'ricco'), max ? MESI_LUNGHI[max[1]] : '—', max ? 'in media ' + eur0(max[0]) : ''),
+      kpi('Mese più ' + (usc ? 'leggero' : 'povero'), min ? MESI_LUNGHI[min[1]] : '—', min ? 'in media ' + eur0(min[0]) : ''),
+      kpi('Media mensile', eur0(mm), anniPrec.length ? 'anni ' + anniPrec.join(', ') : 'servono anni completi'),
+      kpi(MESI_LUNGHI[fine % 12] + ' ' + yC, eur0(corr[fine % 12] || 0), media[fine % 12] ? pct(((corr[fine % 12] || 0) - media[fine % 12]) / media[fine % 12] * 100, 0) + ' rispetto alla media' : '')),
+    el('div', { class: 'an-grid' },
+      card('', el('p', { class: 'ct' }, (usc ? 'Uscite' : 'Entrate') + ' medie per mese dell\'anno'),
+        el('p', { class: 'cs' }, 'Media degli anni precedenti al ' + yC + ', con il ' + yC + ' sovrapposto · ' + notaEscluse()),
+        legenda([{ t: 'Media anni precedenti', col: usc ? 'var(--s2)' : 'var(--in)', bar: 1 }, { t: String(yC), col: 'var(--s1)' }]), chartBox('anStag')))
+  ]);
+  makeChart('anStag', { type: 'bar', data: { labels: MESI, datasets: [
+    Object.assign({ label: 'Media anni precedenti', data: media, backgroundColor: usc ? css('--s2') : css('--in'), order: 2 }, barOpts),
+    lineDs(String(yC), corr, css('--s1'), { order: 1, pointRadius: 3 })] }, options: optsIndex({ beginAtZero: true }) });
+}
+
+/* 8 ─ Tasso di risparmio ──────────────────────────────────────────── */
+function anTasso() {
+  const ops = anOps(), fine = anMeseCompleto();
+  const E = {}, Us = {};
+  ops.filter(spesa).forEach(o => { if (o.imp > 0) E[o.k] = (E[o.k] || 0) + o.imp; else Us[o.k] = (Us[o.k] || 0) - o.imp; });
+  const mesi = Array.from({ length: 24 }, (_, i) => fine - 23 + i);
+  const tasso = k => (E[k] ? (E[k] - (Us[k] || 0)) / E[k] * 100 : null);
+  const finestra = (k, n) => { let e = 0, u = 0; for (let j = k - n + 1; j <= k; j++) { e += E[j] || 0; u += Us[j] || 0; } return e ? (e - u) / e * 100 : null; };
+  const r1 = x => x === null ? null : Math.round(x * 10) / 10;
+  const mensile = mesi.map(k => r1(tasso(k))), m12 = mesi.map(k => r1(finestra(k, 12)));
+  const valid = mesi.map((k, i) => [mensile[i], k]).filter(x => x[0] !== null).slice(-12);
+  const best = valid.slice().sort((a, b) => b[0] - a[0])[0], worst = valid.slice().sort((a, b) => a[0] - b[0])[0];
+  const fmtP = x => x === null || x === undefined ? '—' : x.toLocaleString('it-IT', { maximumFractionDigits: 1 }) + '%';
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi(etichettaMese(fine), fmtP(mensile[mensile.length - 1]), 'ultimo mese completo'),
+      kpi('Ultimi 12 mesi', fmtP(m12[m12.length - 1]), 'risparmio sulle entrate', 'var(--s1)'),
+      kpi('Mese migliore', best ? fmtP(best[0]) : '—', best ? MESI_LUNGHI[best[1] % 12] + ' ' + Math.floor(best[1] / 12) : ''),
+      kpi('Mese peggiore', worst ? fmtP(worst[0]) : '—', worst ? MESI_LUNGHI[worst[1] % 12] + ' ' + Math.floor(worst[1] / 12) : '')),
+    el('div', { class: 'an-grid' },
+      card('', el('p', { class: 'ct' }, 'Tasso di risparmio'), el('p', { class: 'cs' }, '(Entrate − uscite) / entrate, mese per mese e sugli ultimi 12 mesi · ' + notaEscluse()),
+        legenda([{ t: 'Mese (verde se risparmi, arancione se no)', col: 'var(--in)', bar: 1 }, { t: 'Ultimi 12 mesi', col: 'var(--s1)' }]), chartBox('anTasso')))
+  ]);
+  makeChart('anTasso', { type: 'bar', data: { labels: mesi.map(k => etichettaMese(k)), datasets: [
+    Object.assign({ label: 'Mese', data: mensile, backgroundColor: mensile.map(v => v !== null && v < 0 ? css('--s2') : css('--in')), order: 2 }, barOpts),
+    lineDs('Ultimi 12 mesi', m12, css('--s1'), { order: 1 })] },
+    options: { interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: { grid: { color: css('--grid'), drawTicks: false }, border: { display: false },
+      ticks: { padding: 8, maxTicksLimit: 6, callback: v => v + '%' } } },
+      plugins: { tooltip: { callbacks: { label: c => ' ' + c.dataset.label + ': ' + fmtP(c.parsed.y) } } } } });
+}
+
+/* 9 ─ Budget ──────────────────────────────────────────────────────── */
+function anBudget() {
+  const U = S.anUi, ops = anOps(), oggi = anOggi(), bud = S.an.imp.budget || {};
+  const mesiSel = Array.from({ length: 12 }, (_, i) => oggi.k - i);
+  if (!U.mese || mesiSel.indexOf(Number(U.mese)) < 0) U.mese = String(oggi.k);
+  fill($('anFiltri'), [sel('anMese', mesiSel.map(k => [String(k), MESI_LUNGHI[k % 12] + ' ' + Math.floor(k / 12)]), U.mese, x => { U.mese = x; renderAn(); }, 'Mese')]);
+  const k = Number(U.mese);
+  const usc = ops.filter(o => o.imp < 0 && spesa(o));
+  const speso = {}, media6 = {};
+  usc.filter(o => o.k === k).forEach(o => { speso[o.pad] = (speso[o.pad] || 0) - o.imp; });
+  usc.filter(o => o.k < k && o.k >= k - 6).forEach(o => { media6[o.pad] = (media6[o.pad] || 0) - o.imp / 6; });
+  const padri = [...new Set(Object.keys(bud).concat(Object.keys(speso), Object.keys(media6)))].filter(p => !escluse().has(p))
+    .sort((a, b) => (bud[b] !== undefined) - (bud[a] !== undefined) || (speso[b] || 0) - (speso[a] || 0));
+  const conB = padri.filter(p => bud[p] !== undefined);
+  const totB = conB.reduce((t, p) => t + bud[p], 0), totS = conB.reduce((t, p) => t + (speso[p] || 0), 0);
+  const oltre = conB.filter(p => (speso[p] || 0) > bud[p]).length;
+  const giorniMese = new Date(Math.floor(k / 12), k % 12 + 1, 0).getDate();
+  const corrente = k === oggi.k;
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi('Budget del mese', eur0(totB), conB.length + (conB.length === 1 ? ' categoria' : ' categorie') + ' con budget'),
+      kpi('Speso', eur0(totS), 'nelle categorie con budget', 'var(--s2)'),
+      kpi('Rimane', signed(totB - totS), corrente ? 'giorno ' + oggi.g + ' di ' + giorniMese : MESI_LUNGHI[k % 12]),
+      kpi('Oltre il budget', String(oltre), oltre ? '⚠ da tenere d\'occhio' : 'nessuna categoria')),
+    el('div', { class: 'an-grid' }, card('', el('p', { class: 'ct' }, 'Categorie'),
+      el('p', { class: 'cs' }, 'Scrivi un tetto mensile e premi Invio (lascia vuoto per toglierlo). Accanto trovi la media degli ultimi 6 mesi come riferimento.'),
+      padri.length ? padri.map(p => {
+        const b = bud[p], sp = speso[p] || 0, has = b !== undefined;
+        const perc = has && b > 0 ? sp / b * 100 : 0;
+        const inp = el('input', { class: 'f', inputmode: 'decimal', placeholder: 'budget €', value: has ? String(b).replace('.', ',') : '', 'aria-label': 'Budget ' + p });
+        const salva = async () => {
+          const t = inp.value.trim(), n = t === '' ? '' : parseNum(t);
+          if (t !== '' && !(n >= 0)) { toast('Importo non valido', true); return; }
+          if ((t === '' && !has) || (has && n === b)) return;
+          try { await anSalva('budget', p, n); toast(t === '' ? 'Budget di ' + p + ' tolto' : 'Budget di ' + p + ' salvato'); renderAn(); }
+          catch (e) { toast('Errore: ' + e.message, true); }
+        };
+        inp.onchange = salva;
+        inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
+        return el('div', { class: 'budget-row' },
+          el('div', { class: 'budget-top' }, el('div', { class: 'n' }, p),
+            el('div', { class: 'v' }, has ? [el('b', null, eur0(sp)), ' su ' + eur0(b)] : eur0(sp))),
+          has ? el('div', { class: 'budget-track' }, el('div', { class: 'budget-fill' + (perc <= 100 ? ' ok' : ''), style: 'width:' + Math.min(100, perc) + '%' })) : null,
+          el('div', { class: 'budget-meta' },
+            el('span', null, has ? (sp > b ? el('span', { class: 'over' }, '⚠ superato di ' + eur0(sp - b)) : 'restano ' + eur0(b - sp) + ' (' + Math.round(perc) + '% usato)') : 'nessun budget',
+              ' · media 6 mesi ' + eur0(media6[p] || 0)),
+            inp));
+      }) : el('div', { class: 'note' }, 'Nessuna uscita recente.')),
+      el('p', { class: 'note' }, 'Il budget vale per ogni mese. La barra è verde finché resti sotto il tetto e arancione quando lo superi. ' + notaEscluse()))
+  ]);
+}
+
+/* 10 ─ Proiezione del mese ────────────────────────────────────────── */
+function anProiezione() {
+  const ops = anOps(), oggi = anOggi();
+  const usc = ops.filter(o => o.imp < 0 && spesa(o));
+  const giorniMese = new Date(oggi.y, oggi.m, 0).getDate();
+  const cumGiorni = (k, nGiorni) => { const a = Array(nGiorni).fill(0); usc.filter(o => o.k === k).forEach(o => { a[Math.min(o.g, nGiorni) - 1] -= o.imp; }); for (let i = 1; i < nGiorni; i++) a[i] += a[i - 1]; return a; };
+  const questo = cumGiorni(oggi.k, giorniMese);
+  const prec = Array.from({ length: 6 }, (_, i) => oggi.k - 1 - i).filter(k => usc.some(o => o.k === k));
+  const curve = prec.map(k => { const n = new Date(Math.floor(k / 12), k % 12 + 1, 0).getDate(); const c = cumGiorni(k, n); return Array.from({ length: giorniMese }, (_, i) => c[Math.min(i, n - 1)]); });
+  const media = Array.from({ length: giorniMese }, (_, i) => curve.length ? curve.reduce((t, c) => t + c[i], 0) / curve.length : 0);
+  const finora = questo[oggi.g - 1], mediaOggi = media[oggi.g - 1], mediaFine = media[giorniMese - 1];
+  const proiezione = curve.length ? finora + Math.max(0, mediaFine - mediaOggi) : finora / oggi.g * giorniMese;
+  const entrate = ops.filter(o => o.k === oggi.k && o.imp > 0 && spesa(o)).reduce((t, o) => t + o.imp, 0);
+  const vuoto = finora === 0;
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi('Speso finora', eur0(finora), MESI_LUNGHI[oggi.m - 1] + ' · giorno ' + oggi.g + ' di ' + giorniMese, 'var(--s1)'),
+      kpi('Stima a fine mese', eur0(proiezione), curve.length ? 'speso finora + quanto spendi di solito nei giorni restanti' : 'al ritmo attuale'),
+      kpi('Media mensile', eur0(mediaFine), prec.length ? 'ultimi ' + prec.length + ' mesi' : 'nessun mese precedente', 'var(--cmpB)'),
+      kpi('Alla stessa data', mediaOggi ? pct((finora - mediaOggi) / mediaOggi * 100, 0) : '—', 'rispetto alla media del giorno ' + oggi.g)),
+    vuoto ? el('div', { class: 'warn', style: 'margin-top:12px' }, 'Nessuna uscita registrata finora in ' + MESI_LUNGHI[oggi.m - 1].toLowerCase() + ': la stima diventa utile man mano che inserisci o importi le operazioni del mese.') : null,
+    el('div', { class: 'an-grid' },
+      card('', el('p', { class: 'ct' }, 'Uscite cumulate nel mese'), el('p', { class: 'cs' }, 'Questo mese giorno per giorno, contro la media degli ultimi mesi · ' + notaEscluse()),
+        legenda([{ t: MESI_LUNGHI[oggi.m - 1], col: 'var(--s1)' }, { t: 'Media mesi precedenti', col: 'var(--cmpB)', dash: 1 }]), chartBox('anProj', true)),
+      entrate ? el('p', { class: 'note' }, 'Entrate del mese finora: ' + eur0(entrate) + ' · risparmio stimato a fine mese: ' + signed(entrate - proiezione) + ' (se non arrivano altre entrate).') : null)
+  ]);
+  makeChart('anProj', { type: 'line', data: { labels: Array.from({ length: giorniMese }, (_, i) => String(i + 1)), datasets: [
+    lineDs(MESI_LUNGHI[oggi.m - 1], questo.map((x, i) => i < oggi.g ? Math.round(x * 100) / 100 : null), css('--s1'), { tension: 0, stepped: false }),
+    lineDs('Media mesi precedenti', media.map(x => Math.round(x * 100) / 100), css('--cmpB'), { borderDash: [5, 4] })] },
+    options: Object.assign(optsIndex({ beginAtZero: true }), { plugins: { tooltip: { callbacks: { title: it => 'Giorno ' + it[0].label, label: ttEur.callbacks.label } } } }) });
+}
+
 /* ======================= Tema & avvio ======================= */
 /* Tema: automatico, chiaro o scuro (Impostazioni) */
 const mqDark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1642,6 +2145,7 @@ function applyTheme(t, salva) {
   else document.documentElement.removeAttribute('data-theme');
   $('themeColor').setAttribute('content', temaEffettivo() === 'dark' ? '#0f0f10' : '#f4f5f7');
   document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === t));
+  if (S.view.indexOf('an-') === 0) renderAn();
   if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); // i grafici leggono i colori al momento del disegno
 }
 document.querySelectorAll('#themeSeg button').forEach(b => b.onclick = () => applyTheme(b.dataset.v, true));
