@@ -3,20 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f0f10" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" id="themeColor" content="#f4f5f7">
+<script>
+  // applica subito il tema scelto, prima di disegnare la pagina (niente lampo di colore)
+  try { var t = JSON.parse(localStorage.getItem('fin_theme')); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+</script>
 <meta name="description" content="Le mie finanze: inserimento operazioni e grafici">
 <title>Finanze</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
 
 <!-- ============ PRIMO AVVIO ============ -->
 <section id="setup" class="setup hidden">
-  <h2>Collega i tuoi dati</h2>
+  <h2 id="setupTitle">Collega i tuoi dati</h2>
   <p>Inserisci l'indirizzo dell'App web di Apps Script e la chiave generata con <code>creaChiave()</code>. Restano salvati solo su questo dispositivo.</p>
   <label for="cfgUrl">URL App web</label>
   <input id="cfgUrl" class="f" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
@@ -27,6 +30,11 @@
     <button id="cfgCancel" class="btn ghost hidden">Annulla</button>
   </div>
   <p id="cfgMsg" class="note"></p>
+  <div class="setup-theme">
+    <label>Aspetto</label>
+    <div class="seg big" id="themeSeg"><button data-v="auto">Automatica</button><button data-v="light">Chiara</button><button data-v="dark">Scura</button></div>
+    <p class="note">Automatica segue l'impostazione del telefono o del computer. La scelta vale solo su questo dispositivo e si applica subito.</p>
+  </div>
 </section>
 
 <!-- ============ APP ============ -->
@@ -340,6 +348,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>
