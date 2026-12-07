@@ -96,9 +96,10 @@ function showSetup(editing) {
   $('cfgUrl').value = c ? c.url : '';
   $('cfgKey').value = c ? c.key : '';
   $('cfgCancel').classList.toggle('hidden', !editing);
+  $('setupTitle').textContent = editing ? 'Impostazioni' : 'Collega i tuoi dati';
   $('cfgMsg').textContent = editing ? 'Puoi cambiare indirizzo o chiave. Per scollegare questo dispositivo, svuota i campi e premi Collega.' : '';
 }
-$('cfgCancel').onclick = () => { $('setup').classList.add('hidden'); $('app').classList.remove('hidden'); };
+$('cfgCancel').onclick = () => { $('setup').classList.add('hidden'); $('app').classList.remove('hidden'); if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); };
 $('cfgSave').onclick = async () => {
   const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
   if (!url && !key) { ['cfg', 'init', 'stats', 'queue'].forEach(store.del); location.reload(); return; }
@@ -1453,7 +1454,20 @@ function renderSt2() {
 }
 
 /* ======================= Tema & avvio ======================= */
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); });
+/* Tema: automatico, chiaro o scuro (Impostazioni) */
+const mqDark = window.matchMedia('(prefers-color-scheme: dark)');
+function temaEffettivo() { const t = store.get('theme', 'auto'); return t === 'auto' ? (mqDark.matches ? 'dark' : 'light') : t; }
+function applyTheme(t, salva) {
+  if (salva) store.set('theme', t);
+  if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  else document.documentElement.removeAttribute('data-theme');
+  $('themeColor').setAttribute('content', temaEffettivo() === 'dark' ? '#0f0f10' : '#f4f5f7');
+  document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === t));
+  if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); // i grafici leggono i colori al momento del disegno
+}
+document.querySelectorAll('#themeSeg button').forEach(b => b.onclick = () => applyTheme(b.dataset.v, true));
+mqDark.addEventListener('change', () => { if (store.get('theme', 'auto') === 'auto') applyTheme('auto', false); });
+applyTheme(store.get('theme', 'auto'), false);
 setDate(0);
 setSign(-1, false);
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
