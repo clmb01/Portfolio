@@ -64,13 +64,37 @@ async function api(action, extra) {
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(Object.assign({ key: s.key, action }, extra || {}))
     });
-  } catch (e) { throw new NetError('Nessuna connessione'); }
+  } catch (e) { setNet(false); throw new NetError('Nessuna connessione'); }
   if (!res.ok) throw new Error('Errore server (' + res.status + ')');
   let j;
   try { j = await res.json(); } catch (e) { throw new Error('Risposta non valida: controlla l\'URL e che l\'App web sia pubblicata con accesso "Chiunque"'); }
+  setNet(true, !!j.ok); // il server ha risposto: online; sync riuscita solo se la risposta è valida
   if (!j.ok) throw new Error(j.error || 'Errore');
   return j;
 }
+
+/* Stato connessione (menu laterale, sotto Impostazioni) */
+let netOnline = navigator.onLine;
+function setNet(online, sync) {
+  netOnline = online;
+  if (sync) store.set('lastSync', Date.now());
+  renderNet();
+}
+function fmtDataOra(ts) {
+  const d = new Date(ts), z = n => String(n).padStart(2, '0');
+  return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
+}
+function renderNet() {
+  const box = document.getElementById('netStatus');
+  if (!box) return;
+  const on = netOnline && navigator.onLine, last = store.get('lastSync', null);
+  fill(box, [
+    el('span', { class: 'st ' + (on ? 'on' : 'off') }, el('i'), on ? 'ONLINE' : 'OFFLINE'),
+    el('div', null, 'Ultima sync: ' + (last ? fmtDataOra(last) : 'mai'))
+  ]);
+}
+window.addEventListener('online', () => { netOnline = true; renderNet(); api('ping').catch(() => {}); });
+window.addEventListener('offline', () => setNet(false));
 
 /* ======================= Stato ======================= */
 const S = {
@@ -199,6 +223,7 @@ function openDrawer(open) {
   d.setAttribute('aria-hidden', open ? 'false' : 'true');
   $('btnMenu').setAttribute('aria-expanded', open ? 'true' : 'false');
   document.documentElement.classList.toggle('no-scroll', open); // la pagina sotto non scorre col menu aperto
+  if (open) renderNet();
   if (open) { const f = d.querySelector('.drawer-item'); if (f) f.focus(); }
 }
 $('btnMenu').onclick = () => openDrawer(true);
@@ -2256,4 +2281,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   let ricaricata = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (avevaVersione && !ricaricata) { ricaricata = true; location.reload(); } });
 }
+renderNet();
 boot();
