@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body>
 
@@ -71,6 +71,7 @@
       <button class="drawer-item" data-view="imp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span>Importa movimenti<small>Da estratto conto .xlsx</small></span></button>
       <button class="drawer-item" data-view="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6M3 12h6M3 19h6"/><path d="M13 5h8M15 12h6M15 19h6"/><path d="M11 5v14M11 12h2M11 19h2"/></svg><span>Categorie<small>Padre, sottocategorie e nuove voci</small></span></button>
       <button class="drawer-item" data-view="cc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>Conti correnti<small>Ultima operazione e ultimo import</small></span></button>
+      <button class="drawer-item" data-view="gc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span>Quadratura giroconti<small>Giroconto OUT e IN abbinati</small></span></button>
       <button class="drawer-item drawer-group" id="drawerInvBtn" aria-expanded="false" aria-controls="drawerInv"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M3 21h18"/></svg><span>Investimenti<small>DB_Stock: transazioni e prezzi</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
       <div id="drawerInv" class="drawer-sub hidden">
         <button class="drawer-item sub" data-view="st1"><span>Transazioni<small>ST01 · consulta, inserisci, duplica</small></span></button>
@@ -275,6 +276,36 @@
       <p class="note" id="ccSrc"></p>
     </section>
 
+    <!-- ---------- QUADRATURA GIROCONTI ---------- -->
+    <section id="v-gc" class="view hidden">
+      <div class="filters">
+        <select id="gcPeriodo" class="sel" aria-label="Periodo"></select>
+        <select id="gcTol" class="sel" aria-label="Distanza massima tra le date">
+          <option value="3">Abbina entro 3 giorni</option><option value="7" selected>Abbina entro 7 giorni</option><option value="15">Abbina entro 15 giorni</option>
+        </select>
+      </div>
+      <div class="kpis" id="gcKpis"></div>
+      <div id="gcIssues"></div>
+      <div class="grid two" style="margin-top:12px">
+        <div class="card">
+          <p class="ct">Per mese</p>
+          <p class="cs">Uscite e entrate di giroconto: la differenza dovrebbe essere zero</p>
+          <div class="tbl-wrap" id="gcMesi"></div>
+        </div>
+        <div class="card">
+          <p class="ct">Per conto</p>
+          <p class="cs">Quanto è uscito ed entrato con i giroconti su ogni conto</p>
+          <div class="tbl-wrap" id="gcConti"></div>
+        </div>
+        <div class="card span2">
+          <p class="ct">Giroconti abbinati</p>
+          <p class="cs" id="gcPairsSub"></p>
+          <div id="gcPairs"></div>
+        </div>
+      </div>
+      <p class="note" id="gcSrc"></p>
+    </section>
+
     <!-- ---------- INVESTIMENTI: TRANSAZIONI (ST01) ---------- -->
     <section id="v-st1" class="view hidden">
       <div class="kpis" id="st1Kpis"></div>
@@ -363,6 +394,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

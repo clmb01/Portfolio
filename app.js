@@ -131,7 +131,7 @@ $('cfgSave').onclick = async () => {
     $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
   } finally { $('cfgSave').disabled = false; }
 };
-$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else refreshAll(true); };
+$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'gc') loadGc(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else refreshAll(true); };
 
 function boot() {
   if (!store.get('cfg', null)) { showSetup(false); return; }
@@ -164,16 +164,17 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', st1: 'Transazioni', st2: 'Prezzi e sync', pat: 'Patrimonio' };
+const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', st1: 'Transazioni', st2: 'Prezzi e sync', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(v) {
   S.view = v;
   document.querySelectorAll('#nav button, .drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'st1', 'st2', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
+  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'st1', 'st2', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== v));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
   else if (v === 'cc') loadConti(true);
+  else if (v === 'gc') loadGc(true);
   else if (v === 'st1') loadSt1(false);
   else if (v === 'st2') loadSt2(true);
   if (v === 'st1' || v === 'st2') setInvOpen(true);
@@ -1249,6 +1250,123 @@ function renderConti2() {
     new Date(C.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
 }
 
+
+
+/* ======================= QUADRATURA GIROCONTI ======================= */
+// Ogni Giroconto OUT (importo negativo) viene abbinato a un Giroconto IN (positivo) con lo stesso
+// importo, su un conto diverso, entro N giorni. Quello che resta scoperto va controllato.
+S.gc = store.get('gc', null);
+S.gcUi = { periodo: 'last12', tol: 7 };
+let gcLoading = false;
+async function loadGc(force, manual) {
+  if (S.gc) renderGc(); else fill($('gcPairs'), [el('div', { class: 'skeleton' })]);
+  if (gcLoading || !force) return;
+  gcLoading = true; $('btnRefresh').classList.add('spin');
+  try {
+    const r = await api('giroconti');
+    S.gc = { righe: r.righe, conti: r.conti, oggi: r.oggi, ts: Date.now() };
+    store.set('gc', S.gc);
+    if (S.view === 'gc') renderGc();
+    if (manual) toast('Giroconti aggiornati');
+  } catch (e) {
+    toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
+    if (!S.gc) fill($('gcPairs'), [el('div', { class: 'note' }, 'Giroconti non disponibili: ' + e.message)]);
+  } finally { gcLoading = false; $('btnRefresh').classList.remove('spin'); }
+}
+const giorni = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
+function abbinaGiroconti(righe, tol) {
+  const out = righe.filter(r => r.importo < 0).sort((a, b) => a.data.localeCompare(b.data));
+  const inn = righe.filter(r => r.importo > 0).sort((a, b) => a.data.localeCompare(b.data));
+  const inUsati = new Set(), outUsati = new Set(), coppie = [];
+  out.forEach((o, j) => {
+    let best = null, bestD = Infinity;
+    inn.forEach((i, k) => {
+      if (inUsati.has(k) || i.conto === o.conto || Math.abs(i.importo + o.importo) > 0.005) return;
+      const d = Math.abs(giorni(o.data, i.data));
+      if (d <= tol && d < bestD) { best = k; bestD = d; }
+    });
+    if (best !== null) { inUsati.add(best); outUsati.add(j); coppie.push({ out: o, in: inn[best], giorni: bestD }); }
+  });
+  return { coppie, outSoli: out.filter((o, j) => !outUsati.has(j)), inSoli: inn.filter((i, k) => !inUsati.has(k)) };
+}
+function renderGc() {
+  const G = S.gc, U = S.gcUi;
+  if (!G) return;
+  // periodo
+  const anni = [...new Set(G.righe.map(r => r.data.slice(0, 4)))].sort().reverse();
+  const opts = [['last12', 'Ultimi 12 mesi']].concat(anni.map(a => [a, a]), [['all', 'Tutto']]);
+  if (!opts.some(o => o[0] === U.periodo)) U.periodo = 'last12';
+  fill($('gcPeriodo'), opts.map(o => el('option', { value: o[0] }, o[1])));
+  $('gcPeriodo').value = U.periodo;
+  $('gcPeriodo').onchange = () => { U.periodo = $('gcPeriodo').value; renderGc(); };
+  $('gcTol').value = String(U.tol);
+  $('gcTol').onchange = () => { U.tol = Number($('gcTol').value); renderGc(); };
+  const da = U.periodo === 'last12' ? (() => { const d = new Date(G.oggi + 'T12:00'); d.setMonth(d.getMonth() - 12); return iso(d); })() : null;
+  const righe = G.righe.filter(r => U.periodo === 'all' ? true : U.periodo === 'last12' ? r.data >= da : r.data.slice(0, 4) === U.periodo)
+    .map(r => Object.assign({}, r));
+
+  const m = abbinaGiroconti(righe, U.tol);
+  const anomalie = righe.filter(r => (/\bin$/i.test(r.figlio) && r.importo < 0) || (/\bout$/i.test(r.figlio) && r.importo > 0));
+  const totOut = righe.filter(r => r.importo < 0).reduce((t, r) => t - r.importo, 0);
+  const totIn = righe.filter(r => r.importo > 0).reduce((t, r) => t + r.importo, 0);
+  const diff = Math.round((totIn - totOut) * 100) / 100;
+  const idAnom = new Set(anomalie.map(r => r.row));
+  m.outSoli = m.outSoli.filter(r => !idAnom.has(r.row)); m.inSoli = m.inSoli.filter(r => !idAnom.has(r.row));
+  const scoperti = m.outSoli.length + m.inSoli.length;
+  fill($('gcKpis'), [
+    kpi('Giroconto OUT', eur(totOut), righe.filter(r => r.importo < 0).length + ' movimenti', 'var(--s2)'),
+    kpi('Giroconto IN', eur(totIn), righe.filter(r => r.importo > 0).length + ' movimenti', 'var(--in)'),
+    kpi('Differenza IN − OUT', diff === 0 ? '0 €' : signed(diff), diff === 0 ? 'quadra' : 'dovrebbe essere zero'),
+    kpi('Da controllare', String(scoperti + anomalie.length), scoperti + anomalie.length ? 'vedi sotto' : 'tutto abbinato')
+  ]);
+
+  const riga = (r, motivo) => el('div', { class: 'gc-item' },
+    el('div', { class: 'n' }, r.desc || r.figlio),
+    el('div', { class: 'v' }, eur(r.importo)),
+    el('div', { class: 'd' }, fmtD(r.data) + ' · ' + r.conto + ' · ' + r.figlio + ' · ID ' + r.id + (motivo ? ' — ' + motivo : '')));
+  const issues = [];
+  m.outSoli.forEach(r => issues.push(riga(r, 'uscita senza l\'entrata corrispondente su un altro conto')));
+  m.inSoli.forEach(r => issues.push(riga(r, 'entrata senza l\'uscita corrispondente su un altro conto')));
+  anomalie.forEach(r => issues.push(riga(r, /\bin$/i.test(r.figlio) ? 'è un Giroconto IN ma l\'importo è negativo' : 'è un Giroconto OUT ma l\'importo è positivo')));
+  fill($('gcIssues'), [el('div', { class: 'card ' + (issues.length ? 'issue' : 'ok-box'), style: 'margin-top:12px' },
+    el('p', { class: 'ct' }, issues.length ? 'Da controllare' : 'Tutto quadra'),
+    issues.length ? el('p', { class: 'cs' }, 'Movimenti senza la loro controparte entro ' + U.tol + ' giorni (stesso importo, conto diverso), o con il segno sbagliato.') : el('p', { class: 'cs', style: 'margin:0' }, 'Ogni Giroconto OUT ha il suo Giroconto IN.'),
+    issues)]);
+
+  // per mese
+  const mesi = {};
+  righe.forEach(r => { const k = r.data.slice(0, 7), o = mesi[k] || (mesi[k] = { out: 0, in: 0 }); if (r.importo < 0) o.out -= r.importo; else o.in += r.importo; });
+  const km = Object.keys(mesi).sort().reverse();
+  fill($('gcMesi'), km.length ? [el('table', { class: 'tbl' },
+    el('thead', null, el('tr', null, el('th', null, 'Mese'), el('th', null, 'OUT'), el('th', null, 'IN'), el('th', null, 'Diff.'))),
+    el('tbody', null, km.map(k => { const o = mesi[k], d = Math.round((o.in - o.out) * 100) / 100, [y, mm] = k.split('-');
+      return el('tr', null, el('td', null, MESI[Number(mm) - 1] + ' ' + y), el('td', null, eur(o.out)), el('td', null, eur(o.in)), el('td', { class: d ? 'diff' : '' }, d ? signed(d) : '—')); })))]
+    : [el('div', { class: 'note' }, 'Nessun giroconto nel periodo')]);
+
+  // per conto
+  const pc = {};
+  righe.forEach(r => { const o = pc[r.conto] || (pc[r.conto] = { out: 0, in: 0 }); if (r.importo < 0) o.out -= r.importo; else o.in += r.importo; });
+  const kc = Object.keys(pc).sort();
+  fill($('gcConti'), kc.length ? [el('table', { class: 'tbl' },
+    el('thead', null, el('tr', null, el('th', null, 'Conto'), el('th', null, 'Uscito'), el('th', null, 'Entrato'), el('th', null, 'Netto'))),
+    el('tbody', null, kc.map(k => { const o = pc[k], n = o.in - o.out;
+      return el('tr', null, el('td', null, k), el('td', null, eur(o.out)), el('td', null, eur(o.in)), el('td', null, signed(n))); })))]
+    : [el('div', { class: 'note' }, 'Nessun giroconto nel periodo')]);
+
+  // coppie
+  const coppie = m.coppie.sort((a, b) => b.out.data.localeCompare(a.out.data));
+  $('gcPairsSub').textContent = coppie.length + (coppie.length === 1 ? ' coppia abbinata' : ' coppie abbinate') + ', dalla più recente';
+  fill($('gcPairs'), coppie.length ? coppie.map(c => {
+    const cavallo = c.out.data.slice(0, 7) !== c.in.data.slice(0, 7);
+    return el('div', { class: 'gc-item' },
+      el('div', { class: 'n' }, c.out.conto + ' → ' + c.in.conto),
+      el('div', { class: 'v' }, eur(-c.out.importo)),
+      el('div', { class: 'd' }, 'Uscita ' + fmtD(c.out.data) + ' (ID ' + c.out.id + ') · entrata ' + fmtD(c.in.data) + ' (ID ' + c.in.id + ')' +
+        (c.giorni ? ' · ' + c.giorni + (c.giorni === 1 ? ' giorno' : ' giorni') + ' di distanza' : '') + (cavallo ? ' · a cavallo tra due mesi' : '')));
+  }) : [el('div', { class: 'note' }, 'Nessuna coppia abbinata nel periodo')]);
+  $('gcSrc').textContent = 'Fonte: foglio Operazioni, categoria padre ' + 'Trasferimenti' + ' · aggiornato ' +
+    new Date(G.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
+}
 
 /* ======================= INVESTIMENTI (DB_Stock) ======================= */
 const fmtNum = (n, d) => n === null || n === undefined ? '—' : Number(n).toLocaleString('it-IT', { maximumFractionDigits: d === undefined ? 4 : d });
