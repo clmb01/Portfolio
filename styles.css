@@ -102,7 +102,9 @@ input[type=date].f{min-width:0;flex:1}
 .amount span{font-size:30px;font-weight:600;color:var(--muted)}
 .amount input{flex:1;min-width:0;font-size:40px;font-weight:700;border:0;background:transparent;color:var(--text);outline:none;padding:0;font-variant-numeric:tabular-nums}
 .sub{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
-.sugg{margin-top:6px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.sugg{margin-top:6px;border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  position:absolute;left:14px;right:14px;z-index:5;box-shadow:0 8px 24px rgba(0,0,0,.25)} /* sovrapposto: non sposta la pagina */
+.card:has(> #sugg){position:relative}
 .sugg button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:var(--card);color:var(--text);padding:10px 12px;font-size:14px;cursor:pointer}
 .sugg button:last-child{border-bottom:0}
 .sugg small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
@@ -295,8 +297,8 @@ html.no-scroll,html.no-scroll body{overflow:hidden}
 :root{--btn-out:#c9501a;--btn-in:#16874c}
 #v-ins .seg.big button.on.out{background:var(--btn-out)}
 #v-ins .seg.big button.on.in{background:var(--btn-in)}
-#v-ins.mode-out :is(#freq,#padri,#figli,#conti) .chip.on{background:var(--btn-out);border-color:var(--btn-out);color:#fff}
-#v-ins.mode-in :is(#freq,#padri,#figli,#conti) .chip.on{background:var(--btn-in);border-color:var(--btn-in);color:#fff}
+#v-ins.mode-out :is(#freq,#padri,#figli,#conti,#catSugg) .chip.on{background:var(--btn-out);border-color:var(--btn-out);color:#fff}
+#v-ins.mode-in :is(#freq,#padri,#figli,#conti,#catSugg) .chip.on{background:var(--btn-in);border-color:var(--btn-in);color:#fff}
 #v-ins.mode-out #save{background:var(--btn-out)}
 #v-ins.mode-in #save{background:var(--btn-in)}
 #v-ins.mode-out #catSel{color:var(--btn-out)}
@@ -378,3 +380,7 @@ input.f.missing{border-color:var(--s2)}
 .tag-attesa{display:inline-block;font-size:11px;font-weight:700;color:var(--btn-out);border:1px solid var(--s2);border-radius:6px;padding:0 5px;margin-right:6px;line-height:16px}
 .pending{flex-wrap:wrap}
 .pending-err{flex-basis:100%;font-size:12.5px;color:var(--text);margin-top:4px}
+/* Categoria suggerita */
+.cat-sugg{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.cat-sugg .cs-l{font-size:12px;color:var(--muted);font-weight:600;margin-right:2px}
+.auto-tag{font-size:10.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;margin-left:8px;padding:1px 6px;border-radius:6px;border:1px solid currentColor;opacity:.85}
