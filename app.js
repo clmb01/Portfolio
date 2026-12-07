@@ -1728,12 +1728,25 @@ const lineDs = (label, data, col, extra) => Object.assign({ type: 'line', label,
   pointHoverBorderWidth: 2, pointHoverBorderColor: css('--card'), tension: .25, spanGaps: true }, extra || {});
 const optsIndex = (yExtra) => ({ interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: yEuro(yExtra) }, plugins: { tooltip: ttEur } });
 
+const AN_DESC = {
+  'an-cf': 'Entrate e uscite di un conto mese per mese, con il risparmio netto (entrate − uscite). I giroconti tra i tuoi conti restano fuori; la linea tratteggiata li aggiunge e mostra quanto è cambiato davvero il saldo del conto.',
+  'an-saldo': 'Il saldo di ogni conto a fine mese, ricostruito dal saldo iniziale e da tutti i movimenti registrati. Scrivi il saldo che vedi in banca per controllare che non manchi nessuna operazione.',
+  'an-fisse': 'Divide le uscite tra fisse (affitto, abbonamenti, bollette…) e variabili, per capire quanto ti costa vivere ogni mese. La classificazione è proposta in automatico e puoi cambiarla per ogni sottocategoria.',
+  'an-ric': 'Trova da sola le uscite che si ripetono: stessa descrizione in almeno 3 mesi diversi con importo simile. Utile per scoprire abbonamenti dimenticati e sapere quanto pesano in un anno.',
+  'an-cat': 'Segue una categoria o una sottocategoria nel tempo, con la media degli ultimi 3 mesi per vedere la tendenza. La tabella confronta ogni mese con lo stesso mese dell\'anno prima.',
+  'an-yoy': 'Confronta due anni sommando mese dopo mese dall\'inizio dell\'anno. Se uno dei due è l\'anno in corso, il confronto è fatto alla stessa data, così capisci subito se stai spendendo o risparmiando di più.',
+  'an-stag': 'Mostra quanto spendi (o incassi) in media in ogni mese dell\'anno, per scoprire i mesi più cari e prepararti in anticipo. Puoi scegliere quali anni entrano nella media e quale anno sovrapporre.',
+  'an-tasso': 'La percentuale delle entrate che riesci a mettere da parte: (entrate − uscite) / entrate. Le barre sono i singoli mesi, la linea la media degli ultimi 12 mesi, che toglie gli alti e bassi.',
+  'an-budget': 'Fissa un tetto di spesa mensile per categoria e controlla quanto ne hai già usato nel mese scelto. Accanto trovi la media degli ultimi 6 mesi per decidere un budget realistico.',
+  'an-proj': 'Stima quanto avrai speso a fine mese: alle uscite registrate finora aggiunge quanto spendi di solito nei giorni che restano, calcolato sugli ultimi 6 mesi. Sotto trovi i dati reali e quelli usati per la previsione.'
+};
 function renderAn() {
   if (!S.an) return;
   chartDefaults();
   const v = S.view;
   const fn = { 'an-cf': anCashFlow, 'an-saldo': anSaldo, 'an-fisse': anFisse, 'an-ric': anRicorrenti, 'an-cat': anCategoria,
     'an-yoy': anYoY, 'an-stag': anStagionalita, 'an-tasso': anTasso, 'an-budget': anBudget, 'an-proj': anProiezione }[v];
+  $('anDesc').textContent = AN_DESC[v] || '';
   fill($('anFiltri'), []);
   if (fn) fn();
   $('anSrc').textContent = 'Fonte: foglio Operazioni (' + S.an.ops.length + ' operazioni) · aggiornato ' +
