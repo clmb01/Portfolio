@@ -1456,5 +1456,13 @@ function renderSt2() {
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); });
 setDate(0);
 setSign(-1, false);
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // updateViaCache 'none': il service worker stesso viene sempre ricontrollato sul server
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+  // quando arriva una versione nuova dell'app, ricarica una volta per usarla subito
+  // (solo se c'era già una versione attiva: al primo avvio non serve)
+  const avevaVersione = !!navigator.serviceWorker.controller;
+  let ricaricata = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (avevaVersione && !ricaricata) { ricaricata = true; location.reload(); } });
+}
 boot();
