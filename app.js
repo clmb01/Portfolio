@@ -259,6 +259,7 @@ $('date').onchange = renderDateChips;
 $('amount').oninput = validate;
 
 $('desc').oninput = () => {
+  validate();
   const q = $('desc').value.trim().toLowerCase(), box = $('sugg');
   if (q.length < 2 || !S.cfg) { box.classList.add('hidden'); return; }
   const hits = S.cfg.suggestions.filter(s => s.d.toLowerCase().indexOf(q) >= 0).slice(0, 6);
@@ -267,7 +268,7 @@ $('desc').oninput = () => {
     h.d, el('small', null, [h.g, h.c].filter(Boolean).join(' · ')))));
   box.classList.remove('hidden');
 };
-$('desc').onblur = () => setTimeout(() => $('sugg').classList.add('hidden'), 150);
+$('desc').onblur = () => { S.form.descToccata = true; validate(); setTimeout(() => $('sugg').classList.add('hidden'), 150); };
 function pickSugg(h) {
   $('desc').value = h.d;
   $('sugg').classList.add('hidden');
@@ -278,8 +279,13 @@ function pickSugg(h) {
 }
 function validate() {
   const F = S.form;
-  const ok = !!(S.cfg && parseAmount($('amount').value) > 0 && F.cat && F.conto && $('date').value && !F.busy);
+  const descOk = $('desc').value.trim().length > 0; // descrizione obbligatoria
+  const ok = !!(S.cfg && parseAmount($('amount').value) > 0 && F.cat && F.conto && $('date').value && descOk && !F.busy);
   $('save').disabled = !ok;
+  // la segnalazione compare solo quando il resto è compilato o dopo aver toccato il campo
+  const avvisa = !descOk && (S.form.descToccata || (parseAmount($('amount').value) > 0 && F.cat));
+  $('desc').classList.toggle('missing', !!avvisa);
+  $('descMsg').classList.toggle('hidden', !avvisa);
   return ok;
 }
 $('save').onclick = async () => {
@@ -314,7 +320,7 @@ function afterSave(p) {
   store.set('init', S.cfg);
   renderRecent();
   $('amount').value = ''; $('desc').value = ''; $('extra').value = '';
-  S.form.cat = null; S.form.padre = null; S.form.signTouched = false;
+  S.form.cat = null; S.form.padre = null; S.form.signTouched = false; S.form.descToccata = false;
   setSign(-1, false); renderCats(); validate();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
