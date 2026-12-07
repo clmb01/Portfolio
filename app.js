@@ -372,7 +372,10 @@ function suggerisciCategoria() {
 }
 function renderCatSugg() {
   const F = S.form, box = $('catSugg'), lista = (F.catSugg || []);
-  box.classList.toggle('hidden', !lista.length);
+  // descrizione scritta ma mai vista prima: lo dico, così è chiaro che non è un errore
+  const nuova = !lista.length && norm($('desc').value).length >= 3 && !S.edit;
+  box.classList.toggle('hidden', !lista.length && !nuova);
+  if (nuova) { fill(box, [el('span', { class: 'cs-none' }, 'Nessun suggerimento: dopo il salvataggio la ricorderò')]); return; }
   if (!lista.length) return;
   fill(box, [el('span', { class: 'cs-l' }, 'Categoria suggerita')].concat(lista.map(x =>
     el('button', { type: 'button', class: 'chip sm' + (x.g === F.cat ? ' on' : ''), title: padreOf[x.g] + ' › ' + x.g + ' (' + x.motivo + ')',
