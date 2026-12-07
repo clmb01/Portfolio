@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=33">
+<link rel="stylesheet" href="styles.css?v=34">
 </head>
 <body>
 
@@ -79,7 +79,11 @@
       <button class="drawer-item" data-view="imp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg><span>Importa movimenti<small>Da estratto conto .xlsx</small></span></button>
       <button class="drawer-item" data-view="cat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h6M3 12h6M3 19h6"/><path d="M13 5h8M15 12h6M15 19h6"/><path d="M11 5v14M11 12h2M11 19h2"/></svg><span>Categorie<small>Padre, sottocategorie e nuove voci</small></span></button>
       <button class="drawer-item" data-view="cc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/></svg><span>Conti correnti<small>Ultima operazione e ultimo import</small></span></button>
-      <button class="drawer-item" data-view="gc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg><span>Quadratura giroconti<small>Giroconto OUT e IN abbinati</small></span></button>
+      <button class="drawer-item drawer-group" id="drawerCtrlBtn" aria-expanded="false" aria-controls="drawerCtrl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg><span>Controlli<small>Quadratura e salute dei dati</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div id="drawerCtrl" class="drawer-sub hidden">
+        <button class="drawer-item sub" data-view="gc"><span>Quadratura giroconti<small>Giroconto OUT e IN abbinati</small></span></button>
+        <button class="drawer-item sub" data-view="sd"><span>Salute dei dati<small>Doppioni, categorie mancanti, incoerenze</small></span></button>
+      </div>
       <button class="drawer-item drawer-group" id="drawerAnBtn" aria-expanded="false" aria-controls="drawerAn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21H4V3"/><path d="M8 15l3-4 3 2 5-6"/></svg><span>Analisi<small>Strumenti per studiare l'andamento</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
       <div id="drawerAn" class="drawer-sub hidden">
         <button class="drawer-item sub" data-view="an-cf"><span>Cash flow per conto<small>Entrate, uscite e risparmio di un conto</small></span></button>
@@ -389,6 +393,12 @@
     </section>
 
     <!-- ---------- INVESTIMENTI: PREZZI E SYNC (ST02 / ST03) ---------- -->
+    <!-- ---------- CONTROLLI: SALUTE DEI DATI (08/12/2026) ---------- -->
+    <section id="v-sd" class="view hidden">
+      <div id="sdBody"></div>
+      <p class="note" id="sdSrc"></p>
+    </section>
+
     <!-- ---------- INVESTIMENTI: RENDIMENTO (08/12/2026) ---------- -->
     <section id="v-st3" class="view hidden">
       <div id="rendFiltri" class="filters"></div>
@@ -438,6 +448,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="app.js?v=34"></script>
+<script src="app.js?v=35"></script>
 </body>
 </html>
