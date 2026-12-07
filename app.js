@@ -590,13 +590,13 @@ function renderConfronto() {
   const word = S.cmpType === 'uscite' ? 'Uscite' : 'Entrate';
   fill($('cmpKpis'), [
     kpi(word + ' A', eur0(tA), periodLabel(S.cmp.a), 'var(--s1)'),
-    kpi(word + ' B', eur0(tB), periodLabel(S.cmp.b), 'var(--s2)'),
+    kpi(word + ' B', eur0(tB), periodLabel(S.cmp.b), 'var(--cmpB)'),
     kpi('Differenza A − B', signed(d), d === 0 ? 'Invariato' : (d > 0 ? '▲ A più alto di B' : '▼ A più basso di B')),
     kpi('Variazione', tB ? pct(d / tB * 100, 1) : '—', 'Rispetto al periodo B')
   ]);
   fill($('cmpLegend'), [
     el('span', null, el('i', { class: 'bar', style: 'background:var(--s1)' }), 'A · ' + periodLabel(S.cmp.a)),
-    el('span', null, el('i', { class: 'bar', style: 'background:var(--s2)' }), 'B · ' + periodLabel(S.cmp.b))
+    el('span', null, el('i', { class: 'bar', style: 'background:var(--cmpB)' }), 'B · ' + periodLabel(S.cmp.b))
   ]);
   const max = Math.max(1, ...keys.map(x => Math.max(x.a, x.b)));
   fill($('cmpBars'), keys.length ? keys.map(x => {
