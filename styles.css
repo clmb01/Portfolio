@@ -230,7 +230,10 @@ mark{background:rgba(37,125,224,.18);color:inherit;border-radius:3px}
 .drawer{position:fixed;inset:0;z-index:30;pointer-events:none}
 .drawer-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.4);opacity:0;transition:opacity .2s}
 .drawer-panel{position:absolute;top:0;bottom:0;left:0;width:min(300px,84vw);background:var(--card);border-right:1px solid var(--line);
-  transform:translateX(-100%);visibility:hidden;transition:transform .22s ease,visibility 0s linear .22s;padding:max(16px,env(safe-area-inset-top)) 10px 16px;display:flex;flex-direction:column;gap:4px;box-shadow:4px 0 24px rgba(0,0,0,.18)}
+  transform:translateX(-100%);visibility:hidden;transition:transform .22s ease,visibility 0s linear .22s;padding:max(16px,env(safe-area-inset-top)) 10px 16px;display:flex;flex-direction:column;gap:4px;box-shadow:4px 0 24px rgba(0,0,0,.18);
+  overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.drawer-panel>*{flex-shrink:0}
+html.no-scroll,html.no-scroll body{overflow:hidden}
 .drawer.open{pointer-events:auto}
 .drawer.open .drawer-backdrop{opacity:1}
 .drawer.open .drawer-panel{transform:none;visibility:visible;transition:transform .22s ease,visibility 0s}
