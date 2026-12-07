@@ -203,7 +203,7 @@ $('cfgSave').onclick = async () => {
     $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
   } finally { $('cfgSave').disabled = false; }
 };
-$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'gc') loadGc(true, true); else if (S.view.indexOf('an-') === 0) loadAn(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else refreshAll(true); };
+$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'gc') loadGc(true, true); else if (S.view.indexOf('an-') === 0) loadAn(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else if (S.view === 'st3') loadRend(true, true); else refreshAll(true); };
 
 function boot() {
   if (!store.get('cfg', null)) { showSetup(false); return; }
@@ -238,13 +238,13 @@ async function refreshAll(manual) {
 /* ======================= Navigazione ======================= */
 const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', st1: 'Transazioni',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
-  'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', st2: 'Prezzi e sync', pat: 'Patrimonio' };
+  'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(v) {
   S.view = v;
   document.querySelectorAll('#nav button, .drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
-  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'an', 'st1', 'st2', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
+  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
@@ -253,7 +253,8 @@ function go(v) {
   else if (v === 'st1') loadSt1(false);
   else if (v === 'st2') loadSt2(true);
   if (sezione === 'an') { setAnOpen(true); loadAn(false); }
-  if (v === 'st1' || v === 'st2') setInvOpen(true);
+  if (v === 'st1' || v === 'st2' || v === 'st3') setInvOpen(true);
+  if (v === 'st3') loadRend(false);
   else if (v !== 'ins') renderStatsViews();
   window.scrollTo(0, 0);
 }
@@ -1941,6 +1942,7 @@ async function loadAn(force, manual) {
     S.an = { ops: r.ops, conti: r.conti, imp: r.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {} }, oggi: r.oggi, ts: Date.now() };
     store.set('an', S.an);
     if (S.view.indexOf('an-') === 0) renderAn();
+  if (S.view === 'st3') renderRend();
     if (manual) toast('Dati delle analisi aggiornati');
   } catch (e) {
     toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
@@ -2509,6 +2511,188 @@ function anProiezione() {
     lineDs('Stima', stima.map(x => x === null ? null : r2(x)), css('--s1'), { borderDash: [3, 4], tension: 0 }),
     lineDs('Media mesi precedenti', media.map(r2), css('--cmpB'), { borderDash: [5, 4] })] },
     options: Object.assign(optsIndex({ beginAtZero: true }), { plugins: { tooltip: { callbacks: { title: it => 'Giorno ' + it[0].label, label: ttEur.callbacks.label } } } }) });
+}
+
+/* ======================= RENDIMENTO (08/12/2026) ======================= */
+// Pagina del gruppo Investimenti: valore del portafoglio contro il versato, rendimento annuo (XIRR),
+// guadagno per titolo, allocazione, confronto con MSCI World e patrimonio netto (saldi reali dei conti
+// + investimenti). Dati: azione 'rendimento' (DB_Stock) + azione 'analisi' (operazioni e saldi iniziali).
+const ISIN_BENCH = 'IE00B4L5Y983'; // iShares Core MSCI World (SWDA)
+S.rend = store.get('rend', null);
+S.rendUi = { range: 0 };
+let rendLoading = false;
+
+async function loadRend(force, manual) {
+  if (S.rend) renderRend(); else fill($('rendBody'), [el('div', { class: 'skeleton' })]);
+  if (rendLoading || (!force && S.rend && Date.now() - (S.rend.ts || 0) < 5 * 60e3 && S.an)) return;
+  rendLoading = true; $('btnRefresh').classList.add('spin');
+  try {
+    const [r, a] = await Promise.all([api('rendimento'), S.an && !force && Date.now() - (S.an.ts || 0) < 10 * 60e3 ? null : api('analisi')]);
+    if (a) { S.an = { ops: a.ops, conti: a.conti, imp: a.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {} }, oggi: a.oggi, ts: Date.now() }; store.set('an', S.an); }
+    S.rend = { transazioni: r.transazioni, titoli: r.titoli, storico: r.storico, oggi: r.oggi, ts: Date.now() };
+    store.set('rend', S.rend);
+    if (S.view === 'st3') renderRend();
+    if (manual) toast('Rendimento aggiornato');
+  } catch (e) {
+    toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
+    if (!S.rend) fill($('rendBody'), [el('div', { class: 'card note' }, /sconosciuta/i.test(e.message) ? 'Aggiorna Code.gs per vedere il rendimento.' : 'Rendimento non disponibile: ' + e.message)]);
+  } finally { rendLoading = false; $('btnRefresh').classList.remove('spin'); }
+}
+
+/* --- calcoli --- */
+const ultimoGiorno = k => { const y = Math.floor(k / 12), m = k % 12; return iso(new Date(y, m + 1, 0)); };
+const kDi = d => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)) - 1;
+/** Prezzo di un titolo a una data: ultimo prezzo storicizzato (ST03) fino a quella data; se manca,
+ *  l'ultimo prezzo d'acquisto fino a quella data (es. SpaceX, che non ha storico); se è oggi, il prezzo live. */
+function prezzoAl(isin, d, live) {
+  const R = S.rend;
+  if (live && R.titoli[isin] && R.titoli[isin].prezzoLive) return R.titoli[isin].prezzoLive;
+  const st = R.storico[isin] || [];
+  let p = null;
+  for (let i = 0; i < st.length && st[i][0] <= d; i++) p = st[i][1];
+  if (p !== null) return p;
+  R.transazioni.forEach(t => { if (t[1] === isin && t[0] <= d && t[4]) p = t[4]; });
+  if (p !== null) return p;
+  if (st.length) return st[0][1]; // prima data utile dopo
+  const t = R.transazioni.find(x => x[1] === isin && x[4]);
+  return t ? t[4] : null;
+}
+/** Rendimento annuo con i versamenti nelle loro date (XIRR). flussi: [{d, v}] con v<0 versato, v>0 incassato/valore. */
+function xirr(flussi) {
+  if (flussi.length < 2 || !flussi.some(f => f.v < 0) || !flussi.some(f => f.v > 0)) return null;
+  const t0 = Date.parse(flussi[0].d);
+  const anni = flussi.map(f => (Date.parse(f.d) - t0) / (365.25 * 864e5));
+  if (anni[anni.length - 1] < 1 / 365) return null;
+  const npv = r => flussi.reduce((s, f, i) => s + f.v / Math.pow(1 + r, anni[i]), 0);
+  let lo = -0.99, hi = 10, flo = npv(lo), fhi = npv(hi);
+  if (flo * fhi > 0) return null;
+  for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2, fm = npv(mid); if (Math.abs(fm) < 1e-7) return mid; if (flo * fm < 0) { hi = mid; } else { lo = mid; flo = fm; } }
+  return (lo + hi) / 2;
+}
+function calcolaRend() {
+  const R = S.rend, oggi = R.oggi, kOggi = kDi(oggi);
+  const tr = R.transazioni.slice().sort((a, b) => a[0] < b[0] ? -1 : 1);
+  // posizioni per titolo (costo medio)
+  const pos = {};
+  let versato = 0, commissioni = 0;
+  tr.forEach(([d, isin, seg, q, p, c]) => {
+    const o = pos[isin] || (pos[isin] = { isin, qta: 0, costo: 0, flussi: [], realizzato: 0 });
+    const importo = q * p;
+    commissioni += c;
+    if (seg > 0) { o.qta += q; o.costo += importo + c; o.flussi.push({ d, v: -(importo + c) }); versato += importo + c; }
+    else { const pm = o.qta ? o.costo / o.qta : 0; o.realizzato += importo - c - pm * q; o.qta -= q; o.costo -= pm * q; o.flussi.push({ d, v: importo - c }); versato -= importo - c; }
+  });
+  const titoli = Object.values(pos).map(o => {
+    const a = R.titoli[o.isin] || {};
+    const prezzo = prezzoAl(o.isin, oggi, true), live = !!a.prezzoLive;
+    const valore = o.qta > 1e-9 ? o.qta * prezzo : 0;
+    const g = valore - o.costo + o.realizzato;
+    return Object.assign(o, { nome: a.nome || o.isin, simbolo: a.simbolo || '', tipologia: a.tipologia || '—', area: a.area || '—', settore: a.settore || '—',
+      prezzo, live, valore, pmc: o.qta > 1e-9 ? o.costo / o.qta : null, guadagno: g, perc: o.costo > 0 ? g / o.costo * 100 : null,
+      xirr: xirr(o.flussi.concat(valore > 0 ? [{ d: oggi, v: valore }] : [])), haStorico: !!(R.storico[o.isin] || []).length });
+  }).sort((a, b) => b.valore - a.valore);
+  const valore = titoli.reduce((s, t) => s + t.valore, 0);
+  const flussiTot = tr.map(([d, , seg, q, p, c]) => ({ d, v: seg > 0 ? -(q * p + c) : q * p - c })).concat([{ d: oggi, v: valore }]);
+  // serie mensili: valore, versato, MSCI World, liquidità, patrimonio netto
+  const kIni = tr.length ? kDi(tr[0][0]) : kOggi;
+  const mesi = []; for (let k = kIni; k <= kOggi; k++) mesi.push(k);
+  let quoteBench = 0, i = 0, cum = 0;
+  const qta = {};
+  const serie = mesi.map(k => {
+    const fine = k === kOggi ? oggi : ultimoGiorno(k);
+    while (i < tr.length && tr[i][0] <= fine) {
+      const [d, isin, seg, q, p, c] = tr[i];
+      qta[isin] = (qta[isin] || 0) + seg * q;
+      const cassa = seg > 0 ? q * p + c : -(q * p - c);
+      cum += cassa;
+      const pb = prezzoAl(ISIN_BENCH, d, false);
+      if (pb) quoteBench += cassa / pb;
+      i++;
+    }
+    const live = k === kOggi;
+    const val = Object.keys(qta).reduce((s, isin) => s + (qta[isin] > 1e-9 ? qta[isin] * (prezzoAl(isin, fine, live) || 0) : 0), 0);
+    const pb = prezzoAl(ISIN_BENCH, fine, live);
+    return { k, valore: val, versato: cum, bench: pb ? quoteBench * pb : null };
+  });
+  // liquidità reale: saldi iniziali + movimenti di tutti i conti
+  const an = S.an, saldiIni = (an && an.imp && an.imp.saldo_iniziale) || {};
+  const contiSenzaSaldo = an ? an.conti.filter(c => saldiIni[c] === undefined) : [];
+  if (an) {
+    const ini = an.conti.reduce((s, c) => s + (Number(saldiIni[c]) || 0), 0);
+    const perMese = {}; let primaK = null;
+    an.ops.forEach(o => { const k = kDi(o[0]); perMese[k] = (perMese[k] || 0) + o[2]; if (primaK === null || k < primaK) primaK = k; });
+    let liq = ini;
+    if (primaK !== null) for (let k = primaK; k < kIni; k++) liq += perMese[k] || 0;
+    serie.forEach(x => { liq += perMese[x.k] || 0; x.liq = liq; x.netto = liq + x.valore; });
+  }
+  const b = serie.length ? serie[serie.length - 1].bench : null;
+  return { titoli, valore, versato, commissioni, guadagno: valore - versato, xirr: xirr(flussiTot), serie, bench: b, contiSenzaSaldo, conLiq: !!an };
+}
+
+/* --- pagina --- */
+function renderRend() {
+  if (!S.rend) return;
+  chartDefaults();
+  const C = calcolaRend(), U = S.rendUi;
+  const fmtP = x => x === null || x === undefined || !isFinite(x) ? '—' : (x >= 0 ? '+' : '') + x.toLocaleString('it-IT', { maximumFractionDigits: 1 }) + '%';
+  const ultimo = C.serie[C.serie.length - 1] || {};
+  const vis = U.range ? C.serie.slice(-U.range) : C.serie;
+  const labels = vis.map(x => etichettaMese(x.k));
+  const r2 = n => n === null || n === undefined ? null : Math.round(n * 100) / 100;
+  const diffBench = C.bench !== null ? C.valore - C.bench : null;
+  const senzaStorico = C.titoli.filter(t => t.qta > 1e-9 && !t.haStorico).map(t => t.nome);
+  const gruppi = campo => { const m = {}; C.titoli.forEach(t => { if (t.valore > 0) m[t[campo]] = (m[t[campo]] || 0) + t.valore; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  fill($('rendFiltri'), [segEl([[12, '1 anno'], [24, '2 anni'], [0, 'Tutto']], U.range, x => { U.range = x; renderRend(); })]);
+  fill($('rendBody'), [
+    el('p', { class: 'an-desc' }, 'Quanto valgono oggi i tuoi investimenti rispetto a quanto hai versato, il rendimento annuo reale (che tiene conto di quando hai versato ogni rata), il confronto con un investimento tutto su MSCI World e il patrimonio netto: saldi dei conti più investimenti.'),
+    el('div', { class: 'kpis' },
+      kpi('Valore investimenti', eur0(C.valore), 'prezzi live di oggi', 'var(--s1)'),
+      kpi('Versato netto', eur0(C.versato), C.commissioni ? 'commissioni comprese (' + eur0(C.commissioni) + ')' : 'acquisti − vendite'),
+      kpi('Guadagno', signed(C.guadagno), C.versato ? fmtP(C.guadagno / C.versato * 100) + ' sul versato' : ''),
+      kpi('Rendimento annuo', fmtP(C.xirr === null ? null : C.xirr * 100), 'tiene conto delle date dei versamenti')),
+    el('div', { class: 'kpis', style: 'margin-top:12px' },
+      kpi('Patrimonio netto', C.conLiq ? eur0(ultimo.netto) : '—', 'liquidità + investimenti', 'var(--s3)'),
+      kpi('Liquidità sui conti', C.conLiq ? eur0(ultimo.liq) : '—', C.contiSenzaSaldo.length ? '⚠ manca il saldo iniziale di ' + C.contiSenzaSaldo.join(', ') : 'saldi iniziali + movimenti', 'var(--cmpB)'),
+      kpi('Se tutto su MSCI World', C.bench !== null ? eur0(C.bench) : '—', diffBench !== null ? (diffBench >= 0 ? 'stai facendo meglio di ' : 'stai facendo peggio di ') + eur0(Math.abs(diffBench)) : ''),
+      kpi('Titoli in portafoglio', String(C.titoli.filter(t => t.qta > 1e-9).length), C.titoli.length + ' trattati in tutto')),
+    el('div', { class: 'an-grid two' },
+      card('span2', el('p', { class: 'ct' }, 'Valore del portafoglio e versato'),
+        el('p', { class: 'cs' }, 'A fine mese con i prezzi storicizzati (ST03), oggi con i prezzi live · la linea gialla è quanto varrebbero gli stessi versamenti se fossero andati tutti su MSCI World'),
+        legenda([{ t: 'Valore', col: 'var(--s1)' }, { t: 'Versato', col: 'var(--muted)', dash: 1 }, { t: 'Tutto su MSCI World', col: 'var(--cmpB)', dash: 1 }]), chartBox('rendVal', true)),
+      C.conLiq ? card('span2', el('p', { class: 'ct' }, 'Patrimonio netto'),
+        el('p', { class: 'cs' }, 'Liquidità reale dei conti (saldo iniziale + tutti i movimenti, come in Analisi › Saldo dei conti) più il valore degli investimenti'),
+        legenda([{ t: 'Patrimonio netto', col: 'var(--s3)' }, { t: 'Liquidità', col: 'var(--cmpB)' }, { t: 'Investimenti', col: 'var(--s1)' }]), chartBox('rendPat'),
+        C.contiSenzaSaldo.length ? el('p', { class: 'note' }, '⚠ Senza saldo iniziale la liquidità di ' + C.contiSenzaSaldo.join(', ') + ' parte da zero: impostalo in Analisi › Saldo dei conti.') : null) : null,
+      card('span2', el('p', { class: 'ct' }, 'Titolo per titolo'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
+        el('thead', null, el('tr', null, ['Titolo', 'Quantità', 'Prezzo medio', 'Prezzo', 'Valore', 'Guadagno', '%', 'Annuo', 'Peso'].map(h => el('th', null, h)))),
+        el('tbody', null, C.titoli.map(t => el('tr', null,
+          el('td', null, el('b', null, t.nome), el('div', { class: 'hint' }, t.simbolo + (t.qta > 1e-9 ? '' : ' · venduto'))),
+          el('td', null, t.qta.toLocaleString('it-IT', { maximumFractionDigits: 4 })),
+          el('td', null, t.pmc ? eur(t.pmc) : '—'),
+          el('td', null, t.prezzo ? eur(t.prezzo) : '—', t.live ? null : el('div', { class: 'hint' }, 'ultimo storicizzato')),
+          el('td', null, eur(t.valore)), el('td', null, signed(t.guadagno)), el('td', null, fmtP(t.perc)),
+          el('td', null, fmtP(t.xirr === null ? null : t.xirr * 100)),
+          el('td', null, C.valore ? Math.round(t.valore / C.valore * 100) + '%' : '—')))),
+        el('tfoot', null, el('tr', null, el('td', null, el('b', null, 'Totale')), el('td'), el('td'), el('td'), el('td', null, el('b', null, eur(C.valore))),
+          el('td', null, el('b', null, signed(C.guadagno))), el('td', null, el('b', null, C.versato ? fmtP(C.guadagno / C.versato * 100) : '—')),
+          el('td', null, el('b', null, fmtP(C.xirr === null ? null : C.xirr * 100))), el('td', null, '100%'))))),
+        el('p', { class: 'note' }, '"Annuo" è il rendimento annuo reale (XIRR): pesa ogni versamento per il tempo in cui è rimasto investito. Per titoli comprati da poco può essere molto alto o molto basso.' +
+          (senzaStorico.length ? ' ' + senzaStorico.join(', ') + ' non ha prezzi storicizzati in ST03: per i mesi passati uso il prezzo d\'acquisto.' : ''))),
+      card('', el('p', { class: 'ct' }, 'Per tipologia'), barList(gruppi('tipologia'), C.valore)),
+      card('', el('p', { class: 'ct' }, 'Per area geografica'), barList(gruppi('area'), C.valore)),
+      card('span2', el('p', { class: 'ct' }, 'Per settore'), barList(gruppi('settore'), C.valore)))
+  ]);
+  makeChart('rendVal', { type: 'line', data: { labels, datasets: [
+    lineDs('Valore', vis.map(x => r2(x.valore)), css('--s1'), { fill: false }),
+    lineDs('Versato', vis.map(x => r2(x.versato)), css('--muted'), { borderDash: [5, 4], stepped: true, tension: 0 }),
+    lineDs('Tutto su MSCI World', vis.map(x => r2(x.bench)), css('--cmpB'), { borderDash: [3, 3] })] }, options: optsIndex() });
+  if (C.conLiq) makeChart('rendPat', { type: 'line', data: { labels, datasets: [
+    lineDs('Patrimonio netto', vis.map(x => r2(x.netto)), css('--s3'), { borderWidth: 2.5 }),
+    lineDs('Liquidità', vis.map(x => r2(x.liq)), css('--cmpB')),
+    lineDs('Investimenti', vis.map(x => r2(x.valore)), css('--s1'))] }, options: optsIndex() });
+  const R = S.rend;
+  $('rendSrc').textContent = 'Fonte: DB_Stock (ST01 transazioni, ST02 prezzi live, ST03 prezzi storicizzati) e foglio Operazioni · aggiornato ' +
+    new Date(R.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
 }
 
 /* ======================= Tema & avvio ======================= */
