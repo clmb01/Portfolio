@@ -137,7 +137,42 @@ function showSetup(editing) {
   $('setupBack').classList.toggle('hidden', !editing);
   if (editing && !setupInStoria) { history.pushState({ impostazioni: true }, ''); setupInStoria = true; }
   $('cfgMsg').textContent = editing ? 'Puoi cambiare indirizzo o chiave. Per scollegare questo dispositivo, svuota i campi e premi Collega.' : '';
+  $('bkBox').classList.toggle('hidden', !editing);
+  if (editing) caricaBackup();
 }
+
+/* ---- Backup (07/12/2026) ---- */
+const GIORNI_IT = { MONDAY: 'lunedì', TUESDAY: 'martedì', WEDNESDAY: 'mercoledì', THURSDAY: 'giovedì', FRIDAY: 'venerdì', SATURDAY: 'sabato', SUNDAY: 'domenica' };
+function renderBackup(b, msg) {
+  const box = $('bkStato');
+  if (!b) { fill(box, [el('div', { class: 'note' }, msg || 'Caricamento…')]); return; }
+  const u = b.ultimo;
+  const riga = (k, ...v) => el('div', { class: 'riga' }, el('span', { class: 'k' }, k), el('span', null, ...v));
+  fill(box, [
+    riga('Automatico', b.automatico ? el('span', { class: 'ok' }, 'attivo') : el('span', { class: 'no' }, 'non attivo'),
+      b.automatico ? ' · ogni ' + (GIORNI_IT[b.giorno] || b.giorno) + ' alle ' + b.ora + ':00' : ' · eseguire attivaBackupSettimanale() nell\'editor dello script'),
+    riga('Ultimo backup', u ? fmtDataOra(Date.parse(u.quando)) + ' · ' + u.salvati.length + ' file · ' + u.origine : 'mai'),
+    riga('Conservati', 'gli ultimi ' + b.daTenere + ' (i più vecchi vanno nel cestino di Drive)'),
+    u && u.errori && u.errori.length ? el('div', { class: 'err' }, '⚠ Non salvati: ' + u.errori.join(' · ')) : null
+  ]);
+  $('bkCartella').href = b.cartella;
+}
+async function caricaBackup() {
+  renderBackup(null);
+  try { renderBackup(await api('backupInfo')); }
+  catch (e) {
+    renderBackup(null, e instanceof NetError ? 'Sei offline: lo stato del backup non è disponibile.' :
+      /sconosciuta|unknown|non valida/i.test(e.message) ? 'Aggiorna Code.gs per usare il backup.' : 'Errore: ' + e.message);
+  }
+}
+$('bkOra').onclick = async () => {
+  const b = $('bkOra'); b.disabled = true; b.textContent = 'Backup in corso…';
+  try {
+    const r = await api('backupOra'); renderBackup(r);
+    toast(r.appena.errori.length ? 'Backup fatto, ma con ' + r.appena.errori.length + ' file non salvati' : 'Backup fatto: ' + r.appena.salvati.length + ' file in ' + r.appena.nomeCartella, !!r.appena.errori.length);
+  } catch (e) { toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, true); }
+  finally { b.disabled = false; b.textContent = 'Fai un backup ora'; }
+};
 // Chiudere Impostazioni: freccia Indietro, "Torna all'app", tasto indietro del telefono/browser o Esc
 let setupInStoria = false;
 function closeSetup() {
