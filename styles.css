@@ -394,3 +394,4 @@ input.f.missing{border-color:var(--s2)}
 .bk-stato .err{color:var(--btn-out);font-size:13px;margin-top:4px}
 .bk-azioni{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:12px}
 .bk-azioni .btn{width:auto;padding:11px 16px}
+.tbl tfoot td{border-top:2px solid var(--line)}

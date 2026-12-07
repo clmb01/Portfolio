@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=32">
+<link rel="stylesheet" href="styles.css?v=33">
 </head>
 <body>
 
@@ -97,6 +97,7 @@
       <div id="drawerInv" class="drawer-sub hidden">
         <button class="drawer-item sub" data-view="st1"><span>Transazioni<small>ST01 · consulta, inserisci, duplica</small></span></button>
         <button class="drawer-item sub" data-view="st2"><span>Prezzi e sync<small>ST02 prezzi live · ST03 ultima sync</small></span></button>
+        <button class="drawer-item sub" data-view="st3"><span>Rendimento<small>Guadagno, rendimento annuo, patrimonio netto</small></span></button>
       </div>
       <div class="drawer-sep"></div>
       <button class="drawer-item" id="drawerSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Impostazioni<small>Indirizzo dello script e chiave</small></span></button>
@@ -388,6 +389,13 @@
     </section>
 
     <!-- ---------- INVESTIMENTI: PREZZI E SYNC (ST02 / ST03) ---------- -->
+    <!-- ---------- INVESTIMENTI: RENDIMENTO (08/12/2026) ---------- -->
+    <section id="v-st3" class="view hidden">
+      <div id="rendFiltri" class="filters"></div>
+      <div id="rendBody"></div>
+      <p class="note" id="rendSrc"></p>
+    </section>
+
     <section id="v-st2" class="view hidden">
       <div class="kpis" id="st2Kpis"></div>
       <div class="filters" style="margin:12px 0 0">
@@ -430,6 +438,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>
