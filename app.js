@@ -511,23 +511,43 @@ function renderAndamento() {
   const sR = months.map((k, i) => Math.round((sE[i] - sU[i]) * 100) / 100);
   makeChart('chSave', {
     type: 'bar',
-    data: { labels, datasets: [{ label: 'Risparmio', data: sR, backgroundColor: sR.map(v => v < 0 ? css('--neg') : css('--s1')), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .8, barPercentage: .9 }] },
+    data: { labels, datasets: [{ label: 'Risparmio', data: sR, backgroundColor: sR.map(v => v < 0 ? css('--s2') : css('--in')), borderRadius: 4, borderSkipped: 'start', categoryPercentage: .8, barPercentage: .9 }] },
     options: { scales: { x: xCat(), y: yEuro() }, plugins: { tooltip: ttEur } }
   });
+
+  // liquidità accumulata (vista VW_Andamento_Patrimonio), mesi del periodo scelto
+  const ps = patSeries();
+  if (ps && ps.liq) {
+    const liqDi = {};
+    ps.date.forEach((d, i) => { const [y, m] = d.split('-').map(Number); liqDi[mk(y, m)] = ps.liq[i]; });
+    const sL = months.map(k => (liqDi[k] === undefined ? null : liqDi[k]));
+    const ultimo = sL.filter(v => v !== null).slice(-1)[0];
+    $('andLiqSub').textContent = 'Valore a fine mese' + (ultimo !== undefined ? ' · ultimo ' + eur0(ultimo) : '');
+    $('andLiqNote').textContent = 'Dalla vista patrimonio: somma dei risparmi di tutti i conti e di tutte le categorie, senza le esclusioni scelte sopra.';
+    makeChart('chLiq', {
+      type: 'line',
+      data: { labels, datasets: [{ label: 'Liquidità', data: sL, borderColor: css('--cmpB'), backgroundColor: css('--cmpB'), borderWidth: 2, pointRadius: 0, pointHoverRadius: 5,
+        pointHoverBorderWidth: 2, pointHoverBorderColor: css('--card'), tension: .25, spanGaps: true }] },
+      options: { interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: yEuro() }, plugins: { tooltip: ttEur } }
+    });
+  } else {
+    $('andLiqSub').textContent = 'Valore a fine mese';
+    $('andLiqNote').textContent = 'Dati della liquidità non disponibili: controlla la vista VW_Andamento_Patrimonio.';
+  }
 
   // categorie uscite (padre) con dettaglio
   const byP = {};
   rows.forEach(r => { if (r[5]) byP[r[2]] = (byP[r[2]] || 0) + r[5]; });
   const listP = Object.entries(byP).sort((a, b) => b[1] - a[1]);
   if (S.andCat && !byP[S.andCat]) S.andCat = null;
-  fill($('andCats'), barList(listP, totU, name => { S.andCat = S.andCat === name ? null : name; renderAndamento(); }, S.andCat));
+  fill($('andCats'), barList(listP, totU, name => { S.andCat = S.andCat === name ? null : name; renderAndamento(); }, S.andCat, 'out'));
   const det = $('andCatDetail');
   if (S.andCat) {
     const byF = {};
     rows.filter(r => r[2] === S.andCat).forEach(r => { if (r[5]) byF[r[3]] = (byF[r[3]] || 0) + r[5]; });
     const lf = Object.entries(byF).sort((a, b) => b[1] - a[1]);
     fill(det, [el('div', { class: 'l' }, 'Dettaglio ' + S.andCat, el('button', { class: 'link', onclick: () => { S.andCat = null; renderAndamento(); } }, 'Chiudi')),
-      el('div', { class: 'bars' }, barList(lf, byP[S.andCat]))]);
+      el('div', { class: 'bars' }, barList(lf, byP[S.andCat], null, null, 'out'))]);
     det.classList.remove('hidden');
   } else det.classList.add('hidden');
 
