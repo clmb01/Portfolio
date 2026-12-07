@@ -78,7 +78,7 @@ const S = {
   stats: store.get('stats', null),    // aggregati, patrimonio, fonte, avvisi
   view: 'ins',
   form: { sign: -1, signTouched: false, conto: null, cat: null, padre: null, busy: false },
-  excl: store.get('excl', ['Investimenti', 'FIX']),
+  excl: store.get('excl', ['Investimenti', 'FIX', 'Trasferimenti']),
   andPeriod: store.get('andPeriod', 'last12'),
   andCat: null,
   cmp: store.get('cmp', null),
@@ -87,6 +87,11 @@ const S = {
   charts: {}
 };
 let padreOf = {};
+// 07/12/2026: i giroconti (Trasferimenti) sono esclusi dai totali anche sui dispositivi che avevano già salvato le esclusioni
+if (!store.get('exclTrasf', false)) {
+  if (S.excl.indexOf('Trasferimenti') < 0) { S.excl = S.excl.concat('Trasferimenti'); store.set('excl', S.excl); }
+  store.set('exclTrasf', true);
+}
 
 /* ======================= Avvio & setup ======================= */
 function showSetup(editing) {
