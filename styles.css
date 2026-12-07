@@ -148,6 +148,7 @@ details[open] summary{margin-bottom:10px}
 .fill{height:8px;border-radius:4px;min-width:2px;background:var(--s1)}
 .fill.b{background:var(--cmpB)}
 .fill.in{background:var(--in)}
+.fill.out{background:var(--s2)}
 .cmp-v{display:flex;gap:10px;justify-content:flex-end;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .delta{font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
