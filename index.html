@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=31">
+<link rel="stylesheet" href="styles.css?v=32">
 </head>
 <body>
 
@@ -37,6 +37,14 @@
     <label>Aspetto</label>
     <div class="seg big" id="themeSeg"><button data-v="auto">Automatica</button><button data-v="light">Chiara</button><button data-v="dark">Scura</button></div>
     <p class="note">Automatica segue l'impostazione del telefono o del computer. La scelta vale solo su questo dispositivo e si applica subito.</p>
+  </div>
+  <div class="setup-theme hidden" id="bkBox">
+    <label>Backup</label>
+    <div id="bkStato" class="bk-stato"></div>
+    <div class="bk-azioni">
+      <button id="bkOra" class="btn ghost" type="button">Fai un backup ora</button>
+      <a id="bkCartella" class="link" target="_blank" rel="noopener">Apri la cartella su Drive</a>
+    </div>
   </div>
 </section>
 
@@ -422,6 +430,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 </body>
 </html>
