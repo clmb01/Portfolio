@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=27">
+<link rel="stylesheet" href="styles.css?v=28">
 </head>
 <body>
 
@@ -101,6 +101,10 @@
     <section id="v-ins" class="view">
       <div class="grid form">
         <div class="stack">
+          <div id="editBar" class="edit-bar hidden" role="status">
+            <span id="editTxt"></span>
+            <button id="editCancel" class="link" type="button">Annulla</button>
+          </div>
           <div class="card">
             <div class="seg big">
               <button id="sOut" class="out on">Uscita</button>
@@ -417,6 +421,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/chart.umd.min.js"></script>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>
