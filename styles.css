@@ -416,3 +416,18 @@ input.f.missing{border-color:var(--s2)}
 .sd-tag.conf{color:var(--in);background:color-mix(in srgb,var(--in) 14%,transparent)}
 .sd-tag.ign{color:var(--muted);background:var(--chip)}
 .sd-voce.confermata{opacity:.8}
+/* Accesso */
+.lock{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto}
+.lock-box{width:100%;max-width:360px;text-align:center}
+.lock-logo{width:64px;height:64px;border-radius:18px;background:var(--s1);color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
+.lock-logo svg{width:30px;height:30px}
+.lock h2{margin:0 0 6px;font-size:24px}
+.lock p{color:var(--muted);margin:0 0 18px;font-size:14.5px;line-height:1.45}
+.lock form{text-align:left;display:flex;flex-direction:column;gap:6px}
+.lock .lbl{font-size:13px;font-weight:600;color:var(--muted);margin-top:6px}
+.lock .btn{margin-top:14px}
+.lock #lockBio,.lock #lockOffer .btn{width:100%;margin-top:10px}
+.lock-msg{min-height:20px;margin-top:12px !important;font-size:14px;color:var(--btn-out) !important;font-weight:600}
+body.bloccata #app,body.bloccata #setup,body.bloccata #drawer{visibility:hidden}
+.acc-pwd{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.acc-pwd .btn{width:auto;align-self:flex-start;padding:11px 16px}

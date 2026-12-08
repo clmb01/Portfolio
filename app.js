@@ -67,7 +67,7 @@ async function api(action, extra) {
       res = await fetch(s.url, {
         method: 'POST', signal: ctrl.signal,
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(Object.assign({ key: s.key, action }, extra || {}))
+        body: JSON.stringify(Object.assign({ key: s.key, token: store.get('tok', null), action }, extra || {}))
       });
     } catch (e) { setNet(false); throw new NetError(e.name === 'AbortError' ? 'La rete non risponde' : 'Nessuna connessione'); }
     if (!res.ok) throw new Error('Errore server (' + res.status + ')');
@@ -77,6 +77,7 @@ async function api(action, extra) {
     }
   } finally { clearTimeout(timer); }
   setNet(true, !!j.ok); // il server ha risposto: online; sync riuscita solo se la risposta è valida
+  if (!j.ok && /^SESSIONE/.test(j.error || '')) { sessioneScaduta(j.error); throw new Error(j.error.replace(/^SESSIONE:\s*/, '')); } // accesso (08/12/2026)
   if (!j.ok) throw new Error(j.error || 'Errore');
   return j;
 }
@@ -138,6 +139,8 @@ function showSetup(editing) {
   if (editing && !setupInStoria) { history.pushState({ impostazioni: true }, ''); setupInStoria = true; }
   $('cfgMsg').textContent = editing ? 'Puoi cambiare indirizzo o chiave. Per scollegare questo dispositivo, svuota i campi e premi Collega.' : '';
   $('bkBox').classList.toggle('hidden', !editing);
+  $('accBox').classList.toggle('hidden', !editing);
+  if (editing) renderAccesso();
   if (editing) caricaBackup();
 }
 
@@ -187,7 +190,7 @@ window.addEventListener('popstate', () => { if (setupInStoria) { setupInStoria =
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setup').classList.contains('hidden')) tornaIndietro(); });
 $('cfgSave').onclick = async () => {
   const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
-  if (!url && !key) { ['cfg', 'init', 'stats', 'queue'].forEach(store.del); location.reload(); return; }
+  if (!url && !key) { ['cfg', 'init', 'stats', 'queue', 'tok', 'auth'].forEach(store.del); location.reload(); return; }
   if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) { $('cfgMsg').textContent = 'L\'URL deve essere quello dell\'App web e finire con /exec.'; return; }
   $('cfgSave').disabled = true; $('cfgMsg').textContent = 'Verifica in corso…';
   const prev = store.get('cfg', null);
@@ -197,7 +200,7 @@ $('cfgSave').onclick = async () => {
     if (setupInStoria) { setupInStoria = false; history.back(); }
     $('setup').classList.add('hidden');
     $('app').classList.remove('hidden');
-    start();
+    if (avviato) start(); else avviaConAccesso();
   } catch (e) {
     if (prev) store.set('cfg', prev); else store.del('cfg');
     $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
@@ -208,7 +211,7 @@ $('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); els
 function boot() {
   if (!store.get('cfg', null)) { showSetup(false); return; }
   $('app').classList.remove('hidden');
-  start();
+  avviaConAccesso(); // schermata di accesso (08/12/2026): start() parte dopo lo sblocco
 }
 function start() {
   if (S.cfg) applyCfg();
@@ -2937,6 +2940,215 @@ function renderSalute() {
   ]);
   $('sdSrc').textContent = 'Fonte: foglio Operazioni e DB_Stock · aggiornato ' + new Date(S.an.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
 }
+
+/* ======================= ACCESSO (08/12/2026) ======================= */
+// Utente e password verificati dallo script (hash con sale nelle Proprietà dello script) e gettone di sessione.
+// La password non viaggia in chiaro: qui diventa "dk" con PBKDF2 (210.000 passaggi).
+// Impronta: sblocco rapido su questo dispositivo (WebAuthn, verifica sul telefono).
+// Blocco automatico all'apertura e dopo 5 minuti in background.
+const PBKDF2_PASSI = 210000, BLOCCO_DOPO = 5 * 60e3;
+let accessoOk = false, avviato = false, nascostaDa = null, modoLock = 'accedi';
+const te = new TextEncoder();
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64uDec = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function derivaDk(pwd, sale) {
+  const k = await crypto.subtle.importKey('raw', te.encode(pwd), 'PBKDF2', false, ['deriveBits']);
+  return b64u(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: te.encode(sale), iterations: PBKDF2_PASSI, hash: 'SHA-256' }, k, 256));
+}
+const sha256 = async t => b64u(await crypto.subtle.digest('SHA-256', te.encode(t)));
+const nomeDispositivo = () => (/Android/i.test(navigator.userAgent) ? 'Android' : /iPhone|iPad/i.test(navigator.userAgent) ? 'iPhone/iPad' : 'Computer') + ' · ' + new Date().toLocaleDateString('it-IT');
+const accLocale = () => store.get('auth', null); // { utente, sale, verif, bio, bioNo }
+
+async function bioDisponibile() {
+  try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (e) { return false; }
+}
+
+/* --- schermata --- */
+function mostraBlocco(modo, msg) {
+  modoLock = modo;
+  const a = accLocale();
+  document.body.classList.add('bloccata');
+  $('lock').classList.remove('hidden');
+  $('lockForm').classList.toggle('hidden', modo === 'offerta');
+  $('lockOffer').classList.toggle('hidden', modo !== 'offerta');
+  $('lockPwd2Box').classList.toggle('hidden', modo !== 'crea');
+  $('lockBio').classList.toggle('hidden', !(modo === 'accedi' && a && a.bio));
+  $('lockPwd').autocomplete = modo === 'crea' ? 'new-password' : 'current-password';
+  $('lockTitle').textContent = modo === 'crea' ? 'Crea il tuo accesso' : modo === 'offerta' ? 'Sblocco con l\'impronta' : 'Finanze';
+  $('lockSub').textContent = modo === 'crea' ? 'Scegli utente e password per proteggere l\'app. Ti serviranno per entrare su ogni dispositivo.'
+    : modo === 'offerta' ? 'Vuoi entrare con l\'impronta su questo telefono? La password resterà valida come alternativa.'
+    : 'Inserisci utente e password' + (a && a.bio ? ', oppure usa l\'impronta.' : '.');
+  $('lockBtn').textContent = modo === 'crea' ? 'Crea accesso' : 'Accedi';
+  if (a && a.utente && !$('lockUser').value) $('lockUser').value = a.utente;
+  $('lockPwd').value = ''; $('lockPwd2').value = '';
+  $('lockMsg').textContent = msg || '';
+  if (modo === 'accedi' && a && a.bio && !msg) setTimeout(sbloccaConImpronta, 300); // provo subito l'impronta
+  else setTimeout(() => ($('lockUser').value ? $('lockPwd') : $('lockUser')).focus(), 100);
+}
+function sblocca() {
+  accessoOk = true;
+  document.body.classList.remove('bloccata');
+  $('lock').classList.add('hidden');
+  $('lockPwd').value = ''; $('lockPwd2').value = '';
+  if (!avviato) { avviato = true; start(); } else flushQueue();
+  renderAccesso();
+}
+function blocca() {
+  if (!accLocale()) return; // accesso non configurato su questo dispositivo
+  accessoOk = false;
+  mostraBlocco('accedi');
+}
+
+/* --- avvio --- */
+async function avviaConAccesso() {
+  if (accLocale()) { mostraBlocco('accedi'); return; }
+  try {
+    const st = await api('authStato');
+    if (st.configurato) { if (st.utente) $('lockUser').value = st.utente; mostraBlocco('accedi'); }
+    else mostraBlocco('crea');
+  } catch (e) {
+    // offline al primo avvio dopo l'aggiornamento: non posso verificare, entro come prima
+    if (e instanceof NetError) sblocca(); else if (/sconosciuta/i.test(e.message)) sblocca(); else mostraBlocco('accedi', e.message);
+  }
+}
+
+/* --- accedi / crea --- */
+$('lockForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const utente = $('lockUser').value.trim(), pwd = $('lockPwd').value, btn = $('lockBtn'), msg = $('lockMsg');
+  if (!utente || !pwd) { msg.textContent = 'Scrivi utente e password.'; return; }
+  if (modoLock === 'crea') {
+    if (pwd.length < 8) { msg.textContent = 'La password deve avere almeno 8 caratteri.'; return; }
+    if (pwd !== $('lockPwd2').value) { msg.textContent = 'Le due password non coincidono.'; return; }
+  }
+  btn.disabled = true; msg.textContent = ''; btn.textContent = modoLock === 'crea' ? 'Creazione…' : 'Verifica…';
+  try {
+    let sale, r;
+    if (modoLock === 'crea') {
+      sale = b64u(crypto.getRandomValues(new Uint8Array(16)));
+      const dk = await derivaDk(pwd, sale);
+      r = await api('authCrea', { utente, sale, dk, dispositivo: nomeDispositivo() });
+      await accessoRiuscito(r, utente, sale, dk);
+    } else {
+      const loc = accLocale();
+      try {
+        sale = (await api('authSale', { utente })).sale;
+        const dk = await derivaDk(pwd, sale);
+        r = await api('login', { utente, dk, dispositivo: nomeDispositivo() });
+        await accessoRiuscito(r, utente, sale, dk);
+      } catch (e) {
+        // offline: verifico la password con l'impronta locale salvata all'ultimo accesso (il gettone resta quello di prima)
+        if (!(e instanceof NetError) || !loc || !loc.verif || loc.utente.toLowerCase() !== utente.toLowerCase()) throw e;
+        const dk = await derivaDk(pwd, loc.sale);
+        if (await sha256(dk + ':locale') !== loc.verif) throw new Error('Utente o password errati');
+        toast('Sei offline: sbloccata con la password salvata su questo telefono');
+        sblocca();
+      }
+    }
+  } catch (e) {
+    msg.textContent = e instanceof NetError ? 'Sei offline: per il primo accesso serve la rete.' : e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = modoLock === 'crea' ? 'Crea accesso' : 'Accedi';
+  }
+};
+async function accessoRiuscito(r, utente, sale, dk) {
+  store.set('tok', r.token);
+  const prima = accLocale() || {};
+  store.set('auth', Object.assign({}, prima, { utente: r.utente || utente, sale, verif: await sha256(dk + ':locale') }));
+  const a = accLocale();
+  if (!a.bio && !a.bioNo && await bioDisponibile()) { mostraBlocco('offerta'); return; }
+  sblocca();
+}
+
+/* --- impronta --- */
+async function attivaImpronta() {
+  const a = accLocale();
+  const cred = await navigator.credentials.create({ publicKey: {
+    challenge: crypto.getRandomValues(new Uint8Array(32)),
+    rp: { name: 'Finanze' },
+    user: { id: crypto.getRandomValues(new Uint8Array(16)), name: a.utente, displayName: a.utente },
+    pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+    authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+    timeout: 60000 } });
+  store.set('auth', Object.assign({}, accLocale(), { bio: b64u(cred.rawId), bioNo: false }));
+}
+async function sbloccaConImpronta() {
+  const a = accLocale();
+  if (!a || !a.bio || accessoOk) return;
+  try {
+    await navigator.credentials.get({ publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: [{ type: 'public-key', id: b64uDec(a.bio) }],
+      userVerification: 'required', timeout: 60000 } });
+    if (!store.get('tok', null)) { mostraBlocco('accedi', 'Sessione scaduta: entra con la password.'); return; }
+    sblocca();
+  } catch (e) {
+    $('lockMsg').textContent = e.name === 'NotAllowedError' ? '' : 'Impronta non disponibile: usa la password.';
+  }
+}
+$('lockBio').onclick = sbloccaConImpronta;
+$('lockOfferSi').onclick = async () => {
+  try { await attivaImpronta(); toast('Impronta attivata su questo telefono'); }
+  catch (e) { toast('Impronta non attivata: ' + (e.name === 'NotAllowedError' ? 'annullato' : e.message), true); }
+  sblocca();
+};
+$('lockOfferNo').onclick = () => { store.set('auth', Object.assign({}, accLocale(), { bioNo: true })); sblocca(); };
+
+/* --- blocco automatico dopo 5 minuti in background --- */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) nascostaDa = Date.now();
+  else if (accessoOk && nascostaDa && Date.now() - nascostaDa > BLOCCO_DOPO) blocca();
+});
+
+/* --- sessione scaduta (risposta dello script) --- */
+function sessioneScaduta(m) {
+  store.del('tok');
+  if (accessoOk || !$('lock').classList.contains('hidden')) { accessoOk = false; mostraBlocco('accedi', m.replace(/^SESSIONE:\s*/, '').replace(/^./, c => c.toUpperCase())); }
+}
+
+/* --- Impostazioni › Accesso --- */
+async function renderAccesso() {
+  const box = $('accBox'); if (!box) return;
+  const a = accLocale();
+  const riga = (k, ...v) => el('div', { class: 'riga' }, el('span', { class: 'k' }, k), el('span', null, ...v));
+  if (!a) { fill($('accStato'), [riga('Stato', el('span', { class: 'no' }, 'non attivo'), ' · aggiorna Code.gs e riapri l\'app per creare utente e password')]); fill($('accAzioni'), []); return; }
+  const bioOk = await bioDisponibile();
+  fill($('accStato'), [
+    riga('Utente', el('b', null, a.utente)),
+    riga('Impronta', a.bio ? el('span', { class: 'ok' }, 'attiva su questo dispositivo') : bioOk ? 'non attiva' : 'non disponibile su questo dispositivo'),
+    riga('Blocco', 'all\'apertura e dopo 5 minuti in background')]);
+  const esciTutti = el('button', { class: 'btn ghost', type: 'button' }, 'Esci da tutti i dispositivi');
+  esciTutti.onclick = async () => {
+    if (!confirmTwice(esciTutti, 'Sicuro? Tocca di nuovo')) return;
+    try { await api('logoutTutti'); } catch (e) { toast('Errore: ' + e.message, true); return; }
+    store.del('tok'); closeSetup(); accessoOk = false; mostraBlocco('accedi', 'Sei uscito da tutti i dispositivi: entra di nuovo con la password.');
+  };
+  fill($('accAzioni'), [
+    el('button', { class: 'btn ghost', type: 'button', onclick: () => { closeSetup(); blocca(); } }, 'Blocca ora'),
+    a.bio ? el('button', { class: 'btn ghost', type: 'button', onclick: () => { store.set('auth', Object.assign({}, a, { bio: null, bioNo: true })); toast('Impronta disattivata'); renderAccesso(); } }, 'Disattiva impronta')
+      : bioOk ? el('button', { class: 'btn ghost', type: 'button', onclick: async () => {
+        try { await attivaImpronta(); toast('Impronta attivata'); } catch (e) { toast('Impronta non attivata', true); } renderAccesso(); } }, 'Attiva impronta') : null,
+    el('button', { class: 'btn ghost', type: 'button', onclick: () => $('pwdForm').classList.toggle('hidden') }, 'Cambia password'),
+    esciTutti]);
+}
+$('pwdForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const a = accLocale(), vecchia = $('pwdOld').value, nuova = $('pwdNew').value, msg = $('pwdMsg');
+  if (nuova.length < 8) { msg.textContent = 'La nuova password deve avere almeno 8 caratteri.'; return; }
+  if (nuova !== $('pwdNew2').value) { msg.textContent = 'Le due password nuove non coincidono.'; return; }
+  msg.textContent = 'Aggiornamento…';
+  try {
+    const sale = (await api('authSale', { utente: a.utente })).sale;
+    const dkVecchia = await derivaDk(vecchia, sale);
+    const saleNuovo = b64u(crypto.getRandomValues(new Uint8Array(16))), dkNuova = await derivaDk(nuova, saleNuovo);
+    const r = await api('cambiaPassword', { dkVecchia, saleNuovo, dkNuova, dispositivo: nomeDispositivo() });
+    store.set('tok', r.token);
+    store.set('auth', Object.assign({}, accLocale(), { sale: saleNuovo, verif: await sha256(dkNuova + ':locale') }));
+    ['pwdOld', 'pwdNew', 'pwdNew2'].forEach(id => { $(id).value = ''; });
+    $('pwdForm').classList.add('hidden'); msg.textContent = '';
+    toast('Password cambiata: gli altri dispositivi dovranno accedere di nuovo');
+  } catch (e) { msg.textContent = (e instanceof NetError ? 'Sei offline: ' : '') + e.message; }
+};
 
 /* ======================= Tema & avvio ======================= */
 /* Tema: automatico, chiaro o scuro (Impostazioni) */
