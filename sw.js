@@ -1,15 +1,16 @@
 /* Service worker: rende l'app installabile e apribile anche offline (i dati restano quelli salvati). */
-const CACHE = 'finanze-v28';
+const CACHE = 'finanze-v29';
 // I file con ?v=N devono avere lo stesso numero usato in index.html (aggiornarli insieme a ogni rilascio)
-const SHELL = ['./', 'index.html', 'styles.css?v=35', 'app.js?v=36', 'vendor/chart.umd.min.js', 'manifest.webmanifest',
+const SHELL = ['./', 'index.html', 'styles.css?v=36', 'app.js?v=37', 'vendor/chart.umd.min.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png'];
-const ATTESA_RETE = 4000; // con rete lenta, dopo 4 secondi si usa la copia salvata
+const ATTESA_RETE = 4000;
+const CONDIVISI = 'finanze-condivisi'; // file ricevuti con "Condividi → Finanze" (letti da app.js) // con rete lenta, dopo 4 secondi si usa la copia salvata
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== CONDIVISI).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 async function copiaSalvata(req) {
@@ -21,6 +22,21 @@ async function copiaSalvata(req) {
 // entro qualche secondo, la copia salvata.
 self.addEventListener('fetch', e => {
   const req = e.request;
+  // "Condividi → Finanze" (08/12/2026): Android invia il file qui; lo salvo e apro l'app sull'Importa
+  if (req.method === 'POST' && new URL(req.url).pathname.endsWith('/share-target')) {
+    e.respondWith((async () => {
+      try {
+        const fd = await req.formData();
+        const file = fd.get('file');
+        if (file && file.size) {
+          await (await caches.open(CONDIVISI)).put('condiviso', new Response(file, {
+            headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Nome': encodeURIComponent(file.name || 'estratto-conto.xlsx') } }));
+        }
+      } catch (err) { /* nessun file leggibile: si apre comunque l'app */ }
+      return Response.redirect(new URL('./?condiviso=1', self.registration.scope).href, 303);
+    })());
+    return;
+  }
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith((async () => {
     // no-cache: chiede sempre al server se il file è cambiato (niente copie vecchie dalla cache del browser)

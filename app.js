@@ -215,6 +215,30 @@ function start() {
   if (S.stats) renderStatsViews();
   refreshAll(false);
   flushQueue();
+  fileCondiviso();
+}
+
+/* ---- File ricevuto con "Condividi → Finanze" (08/12/2026) ----
+   Il service worker salva il file condiviso nella cache "finanze-condivisi" e apre l'app con ?condiviso=1:
+   qui lo passo all'Importa. Il file resta in cache finché l'anteprima non riesce (per esempio se sei offline). */
+const CACHE_CONDIVISI = 'finanze-condivisi';
+async function fileCondiviso() {
+  if (!('caches' in window)) return;
+  const qs = new URLSearchParams(location.search);
+  if (qs.has('condiviso')) history.replaceState(null, '', location.pathname); // l'indirizzo torna pulito
+  let res;
+  try { res = await (await caches.open(CACHE_CONDIVISI)).match('condiviso'); } catch (e) { return; }
+  if (!res) return;
+  const nome = decodeURIComponent(res.headers.get('X-Nome') || 'estratto-conto.xlsx');
+  const file = new File([await res.blob()], nome, { type: res.headers.get('Content-Type') || '' });
+  go('imp');
+  toast('File ricevuto: ' + nome);
+  try {
+    await caricaFileImport(file);
+    await (await caches.open(CACHE_CONDIVISI)).delete('condiviso'); // letto (o non valido): non serve più
+  } catch (e) {
+    if (e instanceof NetError) window.addEventListener('online', fileCondiviso, { once: true }); // riprovo quando torna la rete
+  }
 }
 async function refreshAll(manual) {
   const b = $('btnRefresh');
@@ -1104,10 +1128,13 @@ function parseMovimenti(buf) {
   throw new Error('Non trovo i movimenti nel file: servono almeno le colonne Data e Importo');
 }
 
-$('impFile').onchange = async e => {
+$('impFile').onchange = e => {
   const f = e.target.files && e.target.files[0];
   e.target.value = '';
-  if (!f) return;
+  if (f) caricaFileImport(f).catch(() => {}); // offline: il messaggio è già nel riquadro
+};
+/** Legge un estratto conto (.xlsx) e prepara l'anteprima. Usata dal pulsante e dalla condivisione. Restituisce true se è andata. */
+async function caricaFileImport(f) {
   const msg = $('impMsg');
   msg.textContent = 'Lettura del file…';
   try {
@@ -1126,11 +1153,13 @@ $('impFile').onchange = async e => {
     saveImpDraft();
     msg.textContent = 'Il file viene letto sul tuo dispositivo: al foglio arrivano solo i movimenti che confermi.';
     renderImport();
+    return true;
   } catch (err) {
-    msg.textContent = 'Errore: ' + err.message;
+    msg.textContent = (err instanceof NetError ? 'Sei offline: il file è stato ricevuto, l\'anteprima parte quando torna la rete. ' : 'Errore: ') + err.message;
+    if (err instanceof NetError) throw err;
     toast('Errore: ' + err.message, true);
   }
-};
+}
 function saveImpDraft() { store.set('impDraft', S.imp); }
 $('impCancel').onclick = () => {
   if (!confirmTwice($('impCancel'), 'Sicuro? Tocca di nuovo')) return;
