@@ -785,8 +785,26 @@ function chartDefaults() {
   tt.borderColor = css('--line'); tt.borderWidth = 1; tt.padding = 10; tt.cornerRadius = 10; tt.boxPadding = 4; tt.usePointStyle = true;
   tt.titleFont = { weight: '600' }; tt.footerFont = { weight: '500' };
 }
+/* 08/12/2026: la libreria dei grafici (210 KB) si carica solo al primo grafico, non a ogni avvio. */
+let graficiInCaricamento = null;
+function caricaGrafici() {
+  if (window.Chart) return Promise.resolve();
+  if (!graficiInCaricamento) graficiInCaricamento = new Promise((ok, ko) => {
+    const sc = document.createElement('script');
+    sc.src = 'vendor/chart.umd.min.js';
+    sc.onload = () => { chartDefaults(); ok(); };
+    sc.onerror = () => { graficiInCaricamento = null; ko(new Error('grafici non disponibili')); };
+    document.head.appendChild(sc);
+  });
+  return graficiInCaricamento;
+}
 function makeChart(id, config) {
-  if (!window.Chart) return;
+  if (!window.Chart) { // primo grafico: carico la libreria e poi disegno (se il grafico è ancora sulla pagina)
+    caricaGrafici().then(() => { if ($(id) && $(id).isConnected) makeChart(id, config); }).catch(() => {});
+    return;
+  }
+  // 08/12/2026: libero i grafici rimasti in memoria delle pagine che non sono più visibili
+  Object.keys(S.charts).forEach(k => { const c = S.charts[k]; if (c && (!c.canvas || !c.canvas.isConnected)) { c.destroy(); delete S.charts[k]; } });
   if (S.charts[id]) S.charts[id].destroy();
   config.plugins = (config.plugins || []).concat(crosshair);
   S.charts[id] = new Chart($(id), config);
@@ -1977,17 +1995,28 @@ S.an = store.get('an', null);
 S.anUi = { conto: null, anno: null, range: 24, metrica: 'uscite', cat: null, mese: null, controllo: '' };
 let anLoading = false;
 
+/* 08/12/2026: un solo caricamento condiviso dell'elenco operazioni (azione 'analisi'), usato da
+   Analisi, Rendimento, Salute dei dati e Ricerca. Se una richiesta è già in corso la riusa,
+   se i dati hanno meno di 3 minuti li riusa (forza = true per ricaricarli comunque). */
+let opsInCorso = null;
+function caricaOperazioni(forza) {
+  if (!forza && S.an && Date.now() - (S.an.ts || 0) < 3 * 60e3) return Promise.resolve(S.an);
+  if (opsInCorso) return opsInCorso;
+  opsInCorso = api('analisi').then(a => {
+    S.an = { ops: a.ops, scartate: a.scartate || [], conti: a.conti, imp: a.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {}, ignora: {} }, oggi: a.oggi, ts: Date.now() };
+    store.set('an', S.an);
+    return S.an;
+  }).finally(() => { opsInCorso = null; });
+  return opsInCorso;
+}
+
 async function loadAn(force, manual) {
   if (S.an) renderAn(); else { fill($('anFiltri'), []); fill($('anBody'), [el('div', { class: 'skeleton' })]); }
   if (anLoading || (!force && S.an && Date.now() - (S.an.ts || 0) < 3 * 60e3)) return;
   anLoading = true; $('btnRefresh').classList.add('spin');
   try {
-    const r = await api('analisi');
-    S.an = { ops: r.ops, scartate: r.scartate || [], conti: r.conti, imp: r.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {} }, oggi: r.oggi, ts: Date.now() };
-    store.set('an', S.an);
+    await caricaOperazioni(true);
     if (S.view.indexOf('an-') === 0) renderAn();
-  if (S.view === 'st3') renderRend();
-  if (S.view === 'cerca') renderCerca();
     if (manual) toast('Dati delle analisi aggiornati');
   } catch (e) {
     toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
@@ -2572,8 +2601,7 @@ async function loadRend(force, manual) {
   if (rendLoading || (!force && S.rend && Date.now() - (S.rend.ts || 0) < 5 * 60e3 && S.an)) return;
   rendLoading = true; $('btnRefresh').classList.add('spin');
   try {
-    const [r, a] = await Promise.all([api('rendimento'), S.an && !force && Date.now() - (S.an.ts || 0) < 10 * 60e3 ? null : api('analisi')]);
-    if (a) { S.an = { ops: a.ops, scartate: a.scartate || [], conti: a.conti, imp: a.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {} }, oggi: a.oggi, ts: Date.now() }; store.set('an', S.an); }
+    const [r] = await Promise.all([api('rendimento'), caricaOperazioni(force)]);
     S.rend = { transazioni: r.transazioni, titoli: r.titoli, storico: r.storico, oggi: r.oggi, ts: Date.now() };
     store.set('rend', S.rend);
     if (S.view === 'st3') renderRend();
@@ -2752,13 +2780,11 @@ async function loadSalute(force, manual) {
   if (sdLoading || (!force && fresco(S.an) && S.st1 && S.rend)) return;
   sdLoading = true; $('btnRefresh').classList.add('spin');
   try {
-    const [a, st, rd] = await Promise.all([
-      api('analisi'),
+    const [, st, rd] = await Promise.all([
+      caricaOperazioni(force),
       api('stockInit').catch(e => { if (e instanceof NetError) throw e; return null; }),
       api('rendimento').catch(e => { if (e instanceof NetError) throw e; return null; })
     ]);
-    S.an = { ops: a.ops, scartate: a.scartate || [], conti: a.conti, imp: a.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {}, ignora: {} }, oggi: a.oggi, ts: Date.now() };
-    store.set('an', S.an);
     if (st) { S.st1 = { transazioni: st.transazioni, liste: st.liste, ts: Date.now() }; store.set('st1', S.st1); }
     if (rd) { S.rend = { transazioni: rd.transazioni, titoli: rd.titoli, storico: rd.storico, oggi: rd.oggi, ts: Date.now() }; store.set('rend', S.rend); }
     if (S.view === 'sd') renderSalute();
@@ -3168,9 +3194,7 @@ async function loadCerca(force, manual) {
   if (cerLoading || (!force && S.an && Date.now() - (S.an.ts || 0) < 3 * 60e3)) return;
   cerLoading = true; $('btnRefresh').classList.add('spin');
   try {
-    const a = await api('analisi');
-    S.an = { ops: a.ops, scartate: a.scartate || [], conti: a.conti, imp: a.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {}, ignora: {} }, oggi: a.oggi, ts: Date.now() };
-    store.set('an', S.an);
+    await caricaOperazioni(force);
     if (S.view === 'cerca') renderCerca();
     if (manual) toast('Operazioni aggiornate');
   } catch (e) {
@@ -3299,6 +3323,8 @@ function applyTheme(t, salva) {
   $('themeColor').setAttribute('content', temaEffettivo() === 'dark' ? '#0f0f10' : '#f4f5f7');
   document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === t));
   if (S.view.indexOf('an-') === 0) renderAn();
+  if (S.view === 'st3') renderRend();
+  if (S.view === 'cerca') renderCerca();
   if (['and', 'cmp', 'pat'].indexOf(S.view) >= 0) renderStatsViews(); // i grafici leggono i colori al momento del disegno
 }
 document.querySelectorAll('#themeSeg button').forEach(b => b.onclick = () => applyTheme(b.dataset.v, true));
