@@ -7,7 +7,18 @@ const MESI = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ot
 const MESI_LUNGHI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
 const store = {
   get(k, def) { try { const v = localStorage.getItem('fin_' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
-  set(k, v) { try { localStorage.setItem('fin_' + k, JSON.stringify(v)); } catch (e) {} },
+  // 08/12/2026: se la memoria è piena libero le copie che si possono riscaricare e riprovo; se perfino la
+  // coda offline o l'accesso non si salvano, lo dico invece di perdere i dati in silenzio
+  set(k, v) {
+    const testo = JSON.stringify(v);
+    try { localStorage.setItem('fin_' + k, testo); return true; } catch (e) { /* memoria piena */ }
+    ['an', 'rend', 'st1', 'st2', 'stats', 'cat', 'cc', 'gc'].forEach(c => { if (c !== k) try { localStorage.removeItem('fin_' + c); } catch (e) {} });
+    try { localStorage.setItem('fin_' + k, testo); return true; } catch (e) {
+      if (['queue', 'auth', 'tok', 'cfg', 'impDraft'].indexOf(k) >= 0 && typeof toast === 'function')
+        toast('Memoria del telefono piena: non riesco a salvare ' + (k === 'queue' ? 'le operazioni in attesa' : 'i dati') + '. Libera spazio o invia subito con la rete.', true);
+      return false;
+    }
+  },
   del(k) { try { localStorage.removeItem('fin_' + k); } catch (e) {} }
 };
 const fmtEur = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
@@ -3230,8 +3241,10 @@ function filtraCerca() {
 
 function esportaCsv(lista) {
   const q = v => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
+  // 08/12/2026: un testo che inizia con = + - @ diventerebbe una formula aprendo il file con Excel
+  const t = v => { v = String(v === null || v === undefined ? '' : v); return q(/^[=+\-@]/.test(v) ? "'" + v : v); };
   const righe = [['ID', 'Data', 'Conto', 'Importo', 'Categoria', 'Sottocategoria', 'Descrizione', 'Extra'].map(q).join(';')]
-    .concat(lista.map(o => [o.id, fmtD(o.d), o.conto, String(o.imp).replace('.', ','), o.pad, o.fig, o.desc, o.extra].map(q).join(';')));
+    .concat(lista.map(o => [q(o.id), q(fmtD(o.d)), t(o.conto), q(String(o.imp).replace('.', ',')), t(o.pad), t(o.fig), t(o.desc), t(o.extra)].join(';')));
   const blob = new Blob(['﻿' + righe.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = el('a', { href: URL.createObjectURL(blob), download: 'ricerca-operazioni-' + S.an.oggi + '.csv' });
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
