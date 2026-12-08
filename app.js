@@ -206,7 +206,7 @@ $('cfgSave').onclick = async () => {
     $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
   } finally { $('cfgSave').disabled = false; }
 };
-$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'gc') loadGc(true, true); else if (S.view.indexOf('an-') === 0) loadAn(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else if (S.view === 'st3') loadRend(true, true); else if (S.view === 'sd') loadSalute(true, true); else refreshAll(true); };
+$('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'gc') loadGc(true, true); else if (S.view.indexOf('an-') === 0) loadAn(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else if (S.view === 'st3') loadRend(true, true); else if (S.view === 'sd') loadSalute(true, true); else if (S.view === 'cerca') loadCerca(true, true); else refreshAll(true); };
 
 function boot() {
   if (!store.get('cfg', null)) { showSetup(false); return; }
@@ -263,7 +263,7 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', st1: 'Transazioni',
+const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
   'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
@@ -271,7 +271,7 @@ function go(v) {
   S.view = v;
   document.querySelectorAll('#nav button, .drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
-  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
+  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
@@ -284,6 +284,7 @@ function go(v) {
   if (v === 'st3') loadRend(false);
   if (v === 'gc' || v === 'sd') setCtrlOpen(true);
   if (v === 'sd') loadSalute(false);
+  if (v === 'cerca') { loadCerca(false); setTimeout(() => { const q = $('cerQ'); if (q && matchMedia('(min-width:900px)').matches) q.focus(); }, 50); }
   else if (v !== 'ins') renderStatsViews();
   window.scrollTo(0, 0);
 }
@@ -1982,6 +1983,7 @@ async function loadAn(force, manual) {
     store.set('an', S.an);
     if (S.view.indexOf('an-') === 0) renderAn();
   if (S.view === 'st3') renderRend();
+  if (S.view === 'cerca') renderCerca();
     if (manual) toast('Dati delle analisi aggiornati');
   } catch (e) {
     toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
@@ -2858,7 +2860,8 @@ async function sdElimina(btn, o) {
     return;
   }
   btn.disabled = true; btn.textContent = '…';
-  const togli = () => { S.an.ops = S.an.ops.filter(x => String(x[6]) !== String(o.id)); store.set('an', S.an); renderSalute(); };
+  const ridisegna = () => { if (S.view === 'cerca') renderCerca(); else renderSalute(); };
+  const togli = () => { S.an.ops = S.an.ops.filter(x => String(x[6]) !== String(o.id)); store.set('an', S.an); ridisegna(); };
   try {
     if (codaAttiva()) throw new NetError('in coda');
     const r = await api('delete', { row: 0, id: o.id });
@@ -2866,7 +2869,7 @@ async function sdElimina(btn, o) {
     toast('Eliminata #' + o.id); datiCambiati(); S.an.ts = Date.now(); togli();
   } catch (e) {
     if (e instanceof NetError) { accoda({ t: 'delete', id: o.id, row: 0 }); toast(msgCoda(e, 'Eliminazione di #' + o.id + ' salvata')); togli(); }
-    else { toast('Errore: ' + e.message, true); renderSalute(); }
+    else { toast('Errore: ' + e.message, true); ridisegna(); }
   }
 }
 // stato di un avviso in AN01 (tipo "ignora"): 1 = ignorato, 2 = confermato (controllato ed è corretto), vuoto = da controllare
@@ -3149,6 +3152,137 @@ $('pwdForm').onsubmit = async ev => {
     toast('Password cambiata: gli altri dispositivi dovranno accedere di nuovo');
   } catch (e) { msg.textContent = (e instanceof NetError ? 'Sei offline: ' : '') + e.message; }
 };
+
+/* ======================= RICERCA NELLO STORICO (08/12/2026) ======================= */
+// Cerca tra tutte le operazioni (dati dell'azione 'analisi'): testo libero + filtri, totali,
+// grafico mese per mese, elenco con Modifica/Elimina ed esportazione CSV.
+S.cerUi = { q: '', periodo: 'tutto', dal: '', al: '', conto: 'tutti', cat: 'tutte', tipo: 'tutte', min: '', max: '', ord: 'data', n: 50 };
+let cerLoading = false, cerTimer = null;
+
+async function loadCerca(force, manual) {
+  if (S.an) renderCerca(); else fill($('cerBody'), [el('div', { class: 'skeleton' })]);
+  if (cerLoading || (!force && S.an && Date.now() - (S.an.ts || 0) < 3 * 60e3)) return;
+  cerLoading = true; $('btnRefresh').classList.add('spin');
+  try {
+    const a = await api('analisi');
+    S.an = { ops: a.ops, scartate: a.scartate || [], conti: a.conti, imp: a.impostazioni || { saldo_iniziale: {}, budget: {}, fissa: {}, ignora: {} }, oggi: a.oggi, ts: Date.now() };
+    store.set('an', S.an);
+    if (S.view === 'cerca') renderCerca();
+    if (manual) toast('Operazioni aggiornate');
+  } catch (e) {
+    toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, !(e instanceof NetError));
+    if (!S.an) fill($('cerBody'), [el('div', { class: 'card note' }, 'Ricerca non disponibile: ' + e.message)]);
+  } finally { cerLoading = false; $('btnRefresh').classList.remove('spin'); }
+}
+
+function filtraCerca() {
+  const U = S.cerUi, oggi = S.an.oggi;
+  const parole = norm(U.q).split(' ').filter(Boolean);
+  let dal = '', al = '';
+  if (U.periodo === '12m') { const d = new Date(oggi); d.setFullYear(d.getFullYear() - 1); dal = iso(d); }
+  else if (U.periodo === 'mese') dal = oggi.slice(0, 8) + '01';
+  else if (/^\d{4}$/.test(U.periodo)) { dal = U.periodo + '-01-01'; al = U.periodo + '-12-31'; }
+  else if (U.periodo === 'date') { dal = U.dal; al = U.al; }
+  const min = parseNum(U.min), max = parseNum(U.max);
+  const [tc, nc] = U.cat === 'tutte' ? [null, null] : [U.cat.slice(0, 1), U.cat.slice(2)];
+  return sdOps().filter(o => {
+    if (dal && o.d < dal) return false;
+    if (al && o.d > al) return false;
+    if (U.conto !== 'tutti' && o.conto !== U.conto) return false;
+    if (tc === 'P' && o.pad !== nc) return false;
+    if (tc === 'F' && o.fig !== nc) return false;
+    if (U.tipo === 'uscite' && o.imp >= 0) return false;
+    if (U.tipo === 'entrate' && o.imp <= 0) return false;
+    if (isFinite(min) && Math.abs(o.imp) < min) return false;
+    if (isFinite(max) && Math.abs(o.imp) > max) return false;
+    if (parole.length) { const t = norm([o.desc, o.extra, o.fig, o.pad, o.conto].join(' ')); if (!parole.every(w => t.indexOf(w) >= 0)) return false; }
+    return true;
+  });
+}
+
+function esportaCsv(lista) {
+  const q = v => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
+  const righe = [['ID', 'Data', 'Conto', 'Importo', 'Categoria', 'Sottocategoria', 'Descrizione', 'Extra'].map(q).join(';')]
+    .concat(lista.map(o => [o.id, fmtD(o.d), o.conto, String(o.imp).replace('.', ','), o.pad, o.fig, o.desc, o.extra].map(q).join(';')));
+  const blob = new Blob(['﻿' + righe.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: 'ricerca-operazioni-' + S.an.oggi + '.csv' });
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  toast('Esportate ' + lista.length + ' operazioni in CSV');
+}
+
+function renderCerca() {
+  if (!S.an) return;
+  chartDefaults();
+  const U = S.cerUi, ops = sdOps();
+  const anni = [...new Set(ops.map(o => o.d.slice(0, 4)))].sort().reverse();
+  const padri = {}; ops.forEach(o => { if (o.pad) (padri[o.pad] = padri[o.pad] || new Set()).add(o.fig); });
+  // filtri (creati una volta sola: la casella di testo non deve perdere il fuoco mentre scrivi)
+  if (!$('cerQ')) {
+    const q = el('input', { id: 'cerQ', class: 'f cer-q', type: 'search', placeholder: 'Cerca: es. amazon, pizza, bolletta…', value: U.q, autocomplete: 'off', 'aria-label': 'Cerca' });
+    q.oninput = () => { clearTimeout(cerTimer); cerTimer = setTimeout(() => { U.q = q.value; U.n = 50; renderCerca(); }, 200); };
+    fill($('cerFiltri'), [q, el('div', { id: 'cerSel', class: 'filters cer-sel' }), el('div', { id: 'cerDate', class: 'filters cer-sel' })]);
+  }
+  const ch = (k, v) => { U[k] = v; U.n = 50; renderCerca(); };
+  const catSel = el('select', { class: 'sel', 'aria-label': 'Categoria' }, el('option', { value: 'tutte' }, 'Tutte le categorie'),
+    Object.keys(padri).sort().map(p => el('optgroup', { label: p }, el('option', { value: 'P:' + p }, 'Tutta ' + p), [...padri[p]].sort().map(f => el('option', { value: 'F:' + f }, f)))));
+  catSel.value = U.cat; catSel.onchange = () => ch('cat', catSel.value);
+  const num = (k, ph) => { const i = el('input', { class: 'f cer-num', inputmode: 'decimal', placeholder: ph, value: U[k], 'aria-label': ph }); i.onchange = () => ch(k, i.value.trim()); return i; };
+  fill($('cerSel'), [
+    sel('cerPer', [['tutto', 'Tutto il periodo'], ['mese', 'Questo mese'], ['12m', 'Ultimi 12 mesi']].concat(anni.map(y => [y, 'Anno ' + y]), [['date', 'Dal… al…']]), U.periodo, v => ch('periodo', v), 'Periodo'),
+    sel('cerConto', [['tutti', 'Tutti i conti']].concat(S.an.conti.map(c => [c, c])), U.conto, v => ch('conto', v), 'Conto'),
+    catSel,
+    sel('cerTipo', [['tutte', 'Entrate e uscite'], ['uscite', 'Solo uscite'], ['entrate', 'Solo entrate']], U.tipo, v => ch('tipo', v), 'Tipo'),
+    el('span', { class: 'cer-imp' }, el('span', { class: 'hint' }, 'Importo'), num('min', 'da €'), num('max', 'a €'))]);
+  const dIn = (k, lab) => { const i = el('input', { class: 'f cer-num', type: 'date', value: U[k], 'aria-label': lab }); i.onchange = () => ch(k, i.value); return i; };
+  fill($('cerDate'), U.periodo === 'date' ? [el('span', { class: 'hint' }, 'Dal'), dIn('dal', 'Dal'), el('span', { class: 'hint' }, 'al'), dIn('al', 'Al')] : []);
+  $('cerDate').classList.toggle('hidden', U.periodo !== 'date');
+
+  const lista = filtraCerca();
+  const usc = lista.filter(o => o.imp < 0).reduce((s, o) => s - o.imp, 0), ent = lista.filter(o => o.imp > 0).reduce((s, o) => s + o.imp, 0);
+  const ord = lista.slice().sort(U.ord === 'importo' ? (a, b) => Math.abs(b.imp) - Math.abs(a.imp) : (a, b) => b.d.localeCompare(a.d) || (b.id - a.id));
+  const attivi = U.q || U.periodo !== 'tutto' || U.conto !== 'tutti' || U.cat !== 'tutte' || U.tipo !== 'tutte' || U.min || U.max;
+  // mesi per il grafico
+  const M = {}; lista.forEach(o => { const k = o.d.slice(0, 7); const m = M[k] || (M[k] = { u: 0, e: 0 }); if (o.imp < 0) m.u -= o.imp; else m.e += o.imp; });
+  const ks = Object.keys(M).sort(); const mesi = [];
+  if (ks.length) { let [y, m] = ks[0].split('-').map(Number); const [y2, m2] = ks[ks.length - 1].split('-').map(Number);
+    while (y < y2 || (y === y2 && m <= m2)) { mesi.push(y + '-' + String(m).padStart(2, '0')); m++; if (m > 12) { m = 1; y++; } } }
+  const nMesi = mesi.length || 1;
+  const conUsc = usc > 0, conEnt = ent > 0;
+  const rigaCer = o => {
+    const del = el('button', { class: 'del', type: 'button' }, 'Elimina'); del.onclick = () => sdElimina(del, o);
+    return el('div', { class: 'item' },
+      el('span', { class: 'dot', style: 'background:' + (o.imp < 0 ? 'var(--s2)' : 'var(--in)') }),
+      el('div', { class: 'm' }, el('div', { class: 'd' }, o.desc || o.fig || '(senza descrizione)'),
+        el('div', { class: 's' }, fmtD(o.d) + ' · ' + (o.pad ? o.pad + ' › ' : '') + (o.fig || 'senza categoria') + ' · ' + o.conto + (o.extra ? ' · ' + o.extra : ''))),
+      el('div', { class: 'a' }, eur(o.imp)),
+      o.id !== undefined ? el('div', { class: 'sd-az' }, el('button', { class: 'edit-btn sd-mod', type: 'button', onclick: () => sdModifica(o) }, 'Modifica'), del) : null);
+  };
+  fill($('cerBody'), [
+    el('div', { class: 'kpis' },
+      kpi('Operazioni', String(lista.length), attivi ? 'su ' + ops.length + ' in totale' : 'tutte le operazioni', 'var(--s1)'),
+      kpi('Uscite', eur0(usc), conUsc ? 'media ' + eur0(usc / Math.max(1, lista.filter(o => o.imp < 0).length)) + ' a operazione' : '', 'var(--s2)'),
+      kpi('Entrate', eur0(ent), conEnt ? 'media ' + eur0(ent / Math.max(1, lista.filter(o => o.imp > 0).length)) + ' a operazione' : '', 'var(--in)'),
+      kpi('Saldo', signed(ent - usc), mesi.length ? 'in ' + nMesi + (nMesi === 1 ? ' mese' : ' mesi') + ' · ' + eur0((usc - ent) / nMesi) + ' al mese di spesa netta' : '')),
+    lista.length && mesi.length > 1 ? el('div', { class: 'an-grid' }, card('', el('p', { class: 'ct' }, 'Mese per mese'),
+      el('p', { class: 'cs' }, attivi ? 'Solo le operazioni trovate' : 'Tutte le operazioni'),
+      legenda([conUsc ? { t: 'Uscite', col: 'var(--s2)', bar: 1 } : null, conEnt ? { t: 'Entrate', col: 'var(--in)', bar: 1 } : null].filter(Boolean)), chartBox('cerChart'))) : null,
+    el('div', { class: 'card', style: 'margin-top:12px' },
+      el('div', { class: 'cer-head' },
+        el('p', { class: 'ct' }, lista.length ? (lista.length === 1 ? '1 operazione' : lista.length + ' operazioni') : 'Nessuna operazione trovata'),
+        el('div', { class: 'cer-az' },
+          segEl([['data', 'Più recenti'], ['importo', 'Importo più alto']], U.ord, v => { U.ord = v; renderCerca(); }),
+          lista.length ? el('button', { class: 'chip sm', type: 'button', onclick: () => esportaCsv(ord) }, 'Esporta CSV') : null,
+          attivi ? el('button', { class: 'link', type: 'button', onclick: () => { Object.assign(U, { q: '', periodo: 'tutto', dal: '', al: '', conto: 'tutti', cat: 'tutte', tipo: 'tutte', min: '', max: '', n: 50 }); $('cerQ').value = ''; renderCerca(); } }, 'Azzera filtri') : null)),
+      lista.length ? el('div', null, ord.slice(0, U.n).map(rigaCer),
+        ord.length > U.n ? el('button', { class: 'link', type: 'button', style: 'margin-top:10px', onclick: () => { U.n += 100; renderCerca(); } }, 'Mostra altre ' + Math.min(100, ord.length - U.n)) : null)
+        : el('div', { class: 'note' }, 'Prova a togliere qualche filtro o a scrivere meno parole.'))
+  ]);
+  if (lista.length && mesi.length > 1) makeChart('cerChart', { type: 'bar', data: { labels: mesi.map(k => MESI[Number(k.slice(5)) - 1] + ' ' + k.slice(2, 4)), datasets: [
+    conUsc ? Object.assign({ label: 'Uscite', data: mesi.map(k => M[k] ? Math.round(M[k].u * 100) / 100 : 0), backgroundColor: css('--s2') }, barOpts) : null,
+    conEnt ? Object.assign({ label: 'Entrate', data: mesi.map(k => M[k] ? Math.round(M[k].e * 100) / 100 : 0), backgroundColor: css('--in') }, barOpts) : null].filter(Boolean) },
+    options: optsIndex({ beginAtZero: true }) });
+  $('cerSrc').textContent = 'Fonte: foglio Operazioni · aggiornato ' + new Date(S.an.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
+}
 
 /* ======================= Tema & avvio ======================= */
 /* Tema: automatico, chiaro o scuro (Impostazioni) */

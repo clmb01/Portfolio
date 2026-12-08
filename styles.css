@@ -431,3 +431,14 @@ input.f.missing{border-color:var(--s2)}
 body.bloccata #app,body.bloccata #setup,body.bloccata #drawer{visibility:hidden}
 .acc-pwd{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .acc-pwd .btn{width:auto;align-self:flex-start;padding:11px 16px}
+/* Ricerca */
+.cer-filtri{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.cer-q{font-size:16px;padding:13px 14px}
+.cer-sel{margin:0;flex-wrap:wrap;gap:8px}
+.cer-sel .sel{max-width:100%}
+.cer-num{width:110px;font-size:14px;padding:9px 10px}
+.cer-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.cer-az{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.cer-az .seg button{padding:6px 10px;font-size:13px}
+.cer-sel input.f.cer-num{width:120px;flex:0 0 120px;min-width:0}
+.cer-imp{display:inline-flex;align-items:center;gap:8px}
