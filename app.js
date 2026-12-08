@@ -247,11 +247,15 @@ async function refreshAll(manual) {
   const b = $('btnRefresh');
   b.classList.add('spin');
   try {
+    // 08/12/2026: dati di partenza e statistiche chiesti insieme (prima uno dopo l'altro);
+    // Aggiorna (manual) chiede allo script di ricalcolare le statistiche invece di usare la sua memoria
+    const pStats = api('stats', manual ? { forza: true } : {});
+    pStats.catch(() => {}); // l'errore lo gestisce l'await qui sotto
     const init = await api('init');
     S.cfg = { conti: init.conti, categorie: init.categorie, frequenti: init.frequenti, suggestions: init.suggestions, regole: init.regole || [], recent: init.recent };
     store.set('init', S.cfg);
     applyCfg();
-    const st = await api('stats');
+    const st = await pStats;
     S.stats = { aggregati: st.aggregati, patrimonio: st.patrimonio, fonte: st.fonte, avvisi: st.avvisi || [], ts: Date.now() };
     store.set('stats', S.stats);
     renderStatsViews();
