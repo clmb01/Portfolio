@@ -685,6 +685,7 @@ function startEdit(r) {
   F.descToccata = true;
   $('editTxt').textContent = r.cid ? 'Stai modificando un\'operazione non ancora inviata' : 'Stai modificando l\'operazione #' + r.id;
   $('editBar').classList.remove('hidden');
+  $('insRecenti').classList.add('hidden'); // 09/12/2026: in Modifica solo il modulo, come H-Modifica
   $('save').textContent = 'Salva modifiche';
   renderRecent(); validate();
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -693,6 +694,7 @@ function endEdit(reset) {
   S.edit = null; S.editR = null;
   if (S.view === 'ins') $('title').textContent = TITLES.ins;
   $('editBar').classList.add('hidden');
+  $('insRecenti').classList.remove('hidden');
   $('save').textContent = 'Salva operazione';
   if (reset) {
     $('amount').value = ''; $('desc').value = ''; $('extra').value = '';
@@ -3814,8 +3816,8 @@ function renderAn() {
   $('anDesc').textContent = AN_DESC[v] || '';
   fill($('anFiltri'), []);
   if (fn) fn();
-  $('anSrc').textContent = 'Fonte: foglio Operazioni (' + S.an.ops.length + ' operazioni) · aggiornato ' +
-    new Date(S.an.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
+  $('anSrc').textContent = 'Fonte: foglio Operazioni (' + S.an.ops.length + ' operazioni)' +
+    (S.an.ts ? ' · aggiornato ' + new Date(S.an.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '') + '.';
 }
 
 /* 1 ─ Cash flow per conto ─────────────────────────────────────────── */
@@ -4289,11 +4291,11 @@ function an730() {
         voci.length ? el('div', { class: 'chips' }, voci.map(f => chip(f + ' · ' + eur0(tot[f]), det.has(f), () => cambia(f)))) : el('div', { class: 'note' }, 'Nessuna uscita nel ' + y + '.')),
       card('', el('p', { class: 'ct' }, 'Operazioni incluse'),
         sel730.length ? [
-          el('button', { class: 'chip sm', type: 'button', onclick: () => esportaCsv(sel730, 'spese-730-' + y) }, 'Esporta CSV'),
           el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
             el('thead', null, el('tr', null, el('th', null, 'Data'), el('th', null, 'Sottocategoria'), el('th', null, 'Descrizione'), el('th', { class: 'num' }, 'Importo'))),
             el('tbody', null, sel730.map(o => el('tr', null, el('td', null, fmtD(o.d)), el('td', null, o.fig), el('td', null, o.desc || ''), el('td', { class: 'num' }, eur(-o.imp)))))))
         ] : el('div', { class: 'note' }, 'Nessuna operazione scelta.'))),
+    sel730.length ? el('button', { class: 'bottone', type: 'button', style: 'margin-top:12px', onclick: () => esportaCsv(sel730, 'spese-730-' + y) }, 'Esporta CSV per il commercialista') : null,
     el('p', { class: 'note' }, 'Cifre indicative: la detrazione vera dipende dalle regole di ogni voce (per esempio la franchigia di 129,11 € sulle spese sanitarie e i tetti per scuola e sport) e dai pagamenti tracciabili. Controlla sempre con il CAF o con il commercialista.')
   ]);
 }
@@ -4513,6 +4515,8 @@ function renderRend() {
       kpi('Liquidità sui conti', C.conLiq ? eur0(ultimo.liq) : '—', C.contiSenzaSaldo.length ? '⚠ manca il saldo iniziale di ' + C.contiSenzaSaldo.join(', ') : 'saldi iniziali + movimenti', 'var(--cmpB)'),
       kpi('Se tutto su MSCI World', C.bench !== null ? eur0(C.bench) : '—', diffBench !== null ? (diffBench >= 0 ? 'stai facendo meglio di ' : 'stai facendo peggio di ') + eur0(Math.abs(diffBench)) : ''),
       kpi('Titoli in portafoglio', String(C.titoli.filter(t => t.qta > 1e-9).length), C.titoli.length + ' trattati in tutto')),
+    diffBench !== null ? el('section', { class: 'tessera rend-msci' }, el('span', { class: 'distintivo distintivo--grande distintivo--' + (diffBench >= 0 ? 'verde' : 'giallo') }, diffBench >= 0 ? '!!' : '?!'),
+      el('div', null, 'Se avessi messo tutto su MSCI World (SWDA) oggi avresti ', el('b', null, eur0(C.bench)), ': ', el('b', null, (diffBench > 0 ? '−' : '+') + eur0(Math.abs(diffBench))), ' rispetto al tuo portafoglio.')) : null,
     el('div', { class: 'an-grid two' },
       card('span2', el('p', { class: 'ct' }, 'Valore del portafoglio e versato'),
         el('p', { class: 'cs' }, 'A fine mese con i prezzi storicizzati (ST03), oggi con i prezzi live · la linea gialla è quanto varrebbero gli stessi versamenti se fossero andati tutti su MSCI World'),
@@ -4521,7 +4525,13 @@ function renderRend() {
         el('p', { class: 'cs' }, 'Liquidità reale dei conti (saldo iniziale + tutti i movimenti, come in Analisi › Saldo dei conti) più il valore degli investimenti'),
         legenda([{ t: 'Patrimonio netto', col: 'var(--s3)' }, { t: 'Liquidità', col: 'var(--cmpB)' }, { t: 'Investimenti', col: 'var(--s1)' }]), chartBox('rendPat'),
         C.contiSenzaSaldo.length ? el('p', { class: 'note' }, '⚠ Senza saldo iniziale la liquidità di ' + C.contiSenzaSaldo.join(', ') + ' parte da zero: impostalo in Analisi › Saldo dei conti.') : null) : null,
-      card('span2', el('p', { class: 'ct' }, 'Titolo per titolo'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
+      // 09/12/2026: come H-Investimenti: titoli a righe (peso, quote, medio, ora), tabella completa a richiesta
+      card('span2', el('p', { class: 'ct' }, 'Titolo per titolo'), el('div', { class: 'rend-titoli' }, C.titoli.filter(t => t.qta > 1e-9).map(t => el('div', { class: 'voce' },
+          el('span', { class: 'rend-peso' }, C.valore ? Math.round(t.valore / C.valore * 100) + '%' : '—'),
+          el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, t.nome),
+            el('div', { class: 'voce__sotto' }, t.qta.toLocaleString('it-IT', { maximumFractionDigits: 4 }) + ' quote' + (t.pmc ? ' · medio ' + eur(t.pmc) : '') + (t.prezzo ? ' · ora ' + eur(t.prezzo) : '') + (t.live ? '' : ' (storicizzato)'))),
+          el('div', { class: 'voce__valore' }, eur0(t.valore), el('div', { class: 'rend-g ' + (t.guadagno >= 0 ? 't-verde' : 't-arancio') }, signed(t.guadagno).replace(/,\d+/, '') + ' · ' + fmtP(t.perc)))))),
+        el('details', { class: 'rend-tabella' }, el('summary', null, 'Mostra tabella'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
         el('thead', null, el('tr', null, ['Titolo', 'Quantità', 'Prezzo medio', 'Prezzo', 'Valore', 'Guadagno', '%', 'Annuo', 'Peso'].map(h => el('th', null, h)))),
         el('tbody', null, C.titoli.map(t => el('tr', null,
           el('td', null, el('b', null, t.nome), el('div', { class: 'hint' }, t.simbolo + (t.qta > 1e-9 ? '' : ' · venduto'))),
@@ -4535,10 +4545,11 @@ function renderRend() {
           el('td', null, el('b', null, signed(C.guadagno))), el('td', null, el('b', null, C.versato ? fmtP(C.guadagno / C.versato * 100) : '—')),
           el('td', null, el('b', null, fmtP(C.xirr === null ? null : C.xirr * 100))), el('td', null, '100%'))))),
         el('p', { class: 'note' }, '"Annuo" è il rendimento annuo reale (XIRR): pesa ogni versamento per il tempo in cui è rimasto investito. Per titoli comprati da poco può essere molto alto o molto basso.' +
-          (senzaStorico.length ? ' ' + senzaStorico.join(', ') + ' non ha prezzi storicizzati in ST03: per i mesi passati uso il prezzo d\'acquisto.' : ''))),
-      card('', el('p', { class: 'ct' }, 'Per tipologia'), barList(gruppi('tipologia'), C.valore)),
-      card('', el('p', { class: 'ct' }, 'Per area geografica'), barList(gruppi('area'), C.valore)),
-      card('span2', el('p', { class: 'ct' }, 'Per settore'), barList(gruppi('settore'), C.valore)))
+          (senzaStorico.length ? ' ' + senzaStorico.join(', ') + ' non ha prezzi storicizzati in ST03: per i mesi passati uso il prezzo d\'acquisto.' : '')))),
+      card('span2', el('p', { class: 'ct' }, 'Allocazione'),
+        el('div', { class: 'segmenti segmenti--teal', style: 'margin-bottom:12px' }, [['tipologia', 'Tipologia'], ['area', 'Area'], ['settore', 'Settore']].map(([k, t]) =>
+          el('button', { type: 'button', 'aria-pressed': (U.alloc || 'tipologia') === k ? 'true' : 'false', onclick: () => { U.alloc = k; renderRend(); } }, t))),
+        barList(gruppi(U.alloc || 'tipologia'), C.valore, null, null, 'teal')))
   ]);
   { const d = $('rendBody').querySelector('.an-desc'); if (d) $('rendBody').appendChild(d); } // la spiegazione in fondo, come negli strumenti di Analisi
   makeChart('rendVal', { type: 'line', data: { labels, datasets: [

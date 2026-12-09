@@ -207,7 +207,7 @@ body.senza-barra{padding-bottom:0}
 /* Primo avvio in 4 passi (09/12/2026, tavole I-Onb-1…4) */
 .onb-punti{display:flex;gap:6px;justify-content:center;margin:0 0 18px}
 .onb-punti span{width:8px;height:8px;border-radius:999px;background:var(--traccia)}
-.onb-punti span.attivo{background:var(--giallo)}
+.onb-punti span.attivo{background:var(--verde)}
 .onb-punti span.attivo:last-of-type,.onb-punti span.attivo:not(:has(+ .attivo)){width:22px}
 #setupOnb .lock-icona{margin-bottom:14px}
 .forza{display:flex;align-items:center;gap:8px;margin:8px 0 4px}
@@ -469,3 +469,12 @@ body.senza-barra{padding-bottom:0}
 .pat-beni{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 .pat-bene .input{flex:1;min-width:0}
 .fin-modulo .fila .input{flex:1;min-width:0}
+/* 09/12/2026: Investimenti › Rendimento come H-Investimenti */
+.rend-msci{display:flex;gap:12px;align-items:center;font-size:13px;line-height:1.4}
+.rend-titoli .voce{gap:10px}
+.rend-peso{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--teal-tenue);font-size:11px;font-weight:800;color:var(--teal-testo)}
+.rend-titoli .voce__valore{text-align:right}
+.rend-g{font-size:11px;font-weight:700;margin-top:2px}
+.rend-tabella{margin-top:10px}
+.rend-tabella summary{cursor:pointer;font-weight:700;color:var(--verde);font-size:13px;padding:6px 0}
+.fill.teal{background:var(--teal)}
