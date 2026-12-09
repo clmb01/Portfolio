@@ -150,3 +150,22 @@ body.senza-barra{padding-bottom:0}
 .lock .lbl,.setup label{font-size:12px;font-weight:800;color:var(--muto);letter-spacing:.04em;text-transform:uppercase}
 .lock .f,.setup .f{height:50px;border-radius:14px;background:var(--incavo);border:0;font-weight:800}
 .lock .f:focus,.setup .f:focus{outline:2px solid var(--verde);outline-offset:0}
+
+/* Dettaglio, preferiti, filtro dal grafico, budget proposti (09/12/2026) */
+#v-det .pagina{padding-top:max(18px,env(safe-area-inset-top))}
+.azioni{flex-wrap:nowrap;gap:10px}
+.azione{flex:1;height:64px;border:0;border-radius:16px;background:var(--tessera);box-shadow:0 4px 0 var(--bordo);color:var(--testo);font-family:inherit;font-size:12.5px;font-weight:800;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer}
+.azione.t-verde{color:var(--verde-testo)}.azione.t-rosso{color:var(--rosso-testo)}
+.azione:active{transform:translateY(3px);box-shadow:0 1px 0 var(--bordo)}
+.preferiti{position:fixed;inset:0;z-index:15}
+.preferiti.hidden{display:none}
+.preferiti__fondo{position:absolute;inset:0 0 76px;background:rgba(20,19,17,.72)}
+.preferiti__lista{position:absolute;left:16px;right:16px;bottom:110px;max-width:528px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+.preferiti__titolo{font-size:13px;font-weight:800;color:#C9C4BA;padding-left:4px}
+.preferiti .rap-scelta .voce__valore{font-size:15px}
+.tessera--filtro{background:var(--blu-tenue);box-shadow:0 5px 0 color-mix(in srgb,var(--blu) 35%,var(--bordo))}
+.tessera--filtro .tasto-tondo{width:36px;height:36px;font-weight:900}
+.passi{display:flex;align-items:center;gap:6px}
+.passi button{width:34px;height:34px;border:0;border-radius:10px;background:var(--incavo);color:var(--testo);font-size:18px;font-weight:900;cursor:pointer;font-family:inherit}
+.passi span{min-width:58px;text-align:center;font-size:15px;font-weight:900}
+.riga-budget[style*="cursor"]:active{opacity:.7}

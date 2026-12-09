@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="styles.css?v=40">
 <!-- 09/12/2026: design system "scuro caldo" (ds/) e il suo adattamento alle viste esistenti -->
 <link rel="stylesheet" href="ds/ds.css?v=1">
-<link rel="stylesheet" href="ds/app.css?v=5">
+<link rel="stylesheet" href="ds/app.css?v=6">
 </head>
 <body class="ds in-home">
 
@@ -177,6 +177,7 @@
     <section id="v-mov" class="view hidden"><div id="mov" class="pagina pagina--con-barra"></div></section>
     <section id="v-rapido" class="view hidden"><div id="rapido" class="pagina pagina--rapido"></div></section>
     <section id="v-profilo" class="view hidden"><div id="profilo" class="pagina"></div></section>
+    <section id="v-det" class="view hidden"><div id="det" class="pagina pagina--con-barra"></div></section>
 
     <section id="v-ins" class="view hidden">
       <div class="grid form">
@@ -497,9 +498,10 @@
 </div>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="preferiti" class="preferiti hidden"><div id="preferitiFondo" class="preferiti__fondo"></div><div id="preferitiLista" class="preferiti__lista" role="dialog" aria-label="Operazioni frequenti"></div></div>
 <div id="avviso" class="avviso hidden" role="status"><span id="avvisoTesto" class="avviso__testo"></span><button type="button" id="avvisoAzione">Annulla</button></div>
 
 <script src="ds/icone.js?v=1"></script>
-<script src="app.js?v=50"></script>
+<script src="app.js?v=51"></script>
 </body>
 </html>
