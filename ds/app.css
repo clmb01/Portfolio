@@ -15,7 +15,7 @@ body.ds{font-size:15px;line-height:1.35;padding-bottom:calc(92px + env(safe-area
 /* intestazione delle viste (la Home ha la sua) */
 .top{background:var(--fondo);padding:14px 16px 10px;padding-top:max(14px,env(safe-area-inset-top));gap:12px}
 .top h1{font-family:Inter,system-ui,sans-serif;font-size:26px;font-weight:900;letter-spacing:-.02em}
-.top .avatar{border:0;cursor:pointer;font-family:inherit}
+button.avatar{border:0;padding:0;cursor:pointer;font-family:inherit;appearance:none}
 .icon-btn{width:44px;height:44px;border:0;border-radius:14px;background:var(--tessera);box-shadow:0 3px 0 var(--bordo)}
 .icon-btn svg{width:20px;height:20px}
 body.in-home .top{display:none}
