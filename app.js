@@ -2990,14 +2990,18 @@ function renderSalute() {
 // La password non viaggia in chiaro: qui diventa "dk" con PBKDF2 (210.000 passaggi).
 // Impronta: sblocco rapido su questo dispositivo (WebAuthn, verifica sul telefono).
 // Blocco automatico all'apertura e dopo 5 minuti in background.
-const PBKDF2_PASSI = 210000, BLOCCO_DOPO = 5 * 60e3;
+// 09/12/2026: 600.000 passaggi (indicazione OWASP per PBKDF2-SHA256). Il numero viaggia dentro il sale
+// ("i600000$…"): i sali vecchi senza prefisso restano a 210.000 e vengono aggiornati al primo accesso.
+const PBKDF2_PASSI = 600000, PBKDF2_VECCHI = 210000, PWD_MIN = 12, BLOCCO_DOPO = 5 * 60e3;
+const passiDelSale = sale => { const m = /^i(\d+)\$/.exec(sale || ''); return m ? +m[1] : PBKDF2_VECCHI; };
+const nuovoSale = () => 'i' + PBKDF2_PASSI + '$' + b64u(crypto.getRandomValues(new Uint8Array(16)));
 let accessoOk = false, avviato = false, nascostaDa = null, modoLock = 'accedi';
 const te = new TextEncoder();
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64uDec = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
 async function derivaDk(pwd, sale) {
   const k = await crypto.subtle.importKey('raw', te.encode(pwd), 'PBKDF2', false, ['deriveBits']);
-  return b64u(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: te.encode(sale), iterations: PBKDF2_PASSI, hash: 'SHA-256' }, k, 256));
+  return b64u(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: te.encode(sale), iterations: passiDelSale(sale), hash: 'SHA-256' }, k, 256));
 }
 const sha256 = async t => b64u(await crypto.subtle.digest('SHA-256', te.encode(t)));
 const nomeDispositivo = () => (/Android/i.test(navigator.userAgent) ? 'Android' : /iPhone|iPad/i.test(navigator.userAgent) ? 'iPhone/iPad' : 'Computer') + ' · ' + new Date().toLocaleDateString('it-IT');
@@ -3051,8 +3055,9 @@ async function avviaConAccesso() {
     if (st.configurato) { if (st.utente) $('lockUser').value = st.utente; mostraBlocco('accedi'); }
     else mostraBlocco('crea');
   } catch (e) {
-    // offline al primo avvio dopo l'aggiornamento: non posso verificare, entro come prima
-    if (e instanceof NetError) sblocca(); else if (/sconosciuta/i.test(e.message)) sblocca(); else mostraBlocco('accedi', e.message);
+    // 09/12/2026: senza verifica non si entra (prima offline o con Code.gs vecchio l'app si apriva senza password)
+    mostraBlocco('accedi', e instanceof NetError ? 'Sei offline: per il primo accesso serve la rete.'
+      : /sconosciuta/i.test(e.message) ? 'Aggiorna Code.gs: questa versione dell\'app richiede l\'accesso con password.' : e.message);
   }
 }
 
@@ -3062,14 +3067,14 @@ $('lockForm').onsubmit = async ev => {
   const utente = $('lockUser').value.trim(), pwd = $('lockPwd').value, btn = $('lockBtn'), msg = $('lockMsg');
   if (!utente || !pwd) { msg.textContent = 'Scrivi utente e password.'; return; }
   if (modoLock === 'crea') {
-    if (pwd.length < 8) { msg.textContent = 'La password deve avere almeno 8 caratteri.'; return; }
+    if (pwd.length < PWD_MIN) { msg.textContent = 'La password deve avere almeno ' + PWD_MIN + ' caratteri.'; return; }
     if (pwd !== $('lockPwd2').value) { msg.textContent = 'Le due password non coincidono.'; return; }
   }
   btn.disabled = true; msg.textContent = ''; btn.textContent = modoLock === 'crea' ? 'Creazione…' : 'Verifica…';
   try {
     let sale, r;
     if (modoLock === 'crea') {
-      sale = b64u(crypto.getRandomValues(new Uint8Array(16)));
+      sale = nuovoSale();
       const dk = await derivaDk(pwd, sale);
       r = await api('authCrea', { utente, sale, dk, dispositivo: nomeDispositivo() });
       await accessoRiuscito(r, utente, sale, dk);
@@ -3079,6 +3084,17 @@ $('lockForm').onsubmit = async ev => {
         sale = (await api('authSale', { utente })).sale;
         const dk = await derivaDk(pwd, sale);
         r = await api('login', { utente, dk, dispositivo: nomeDispositivo() });
+        if (passiDelSale(sale) < PBKDF2_PASSI) {
+          // password con la protezione vecchia: la ricalcolo con più passaggi (stessa password, sale nuovo)
+          try {
+            const saleNuovo = nuovoSale(), dkNuova = await derivaDk(pwd, saleNuovo);
+            store.set('tok', r.token);
+            r = await api('cambiaPassword', { dkVecchia: dk, saleNuovo, dkNuova, dispositivo: nomeDispositivo() });
+            sale = saleNuovo;
+            await accessoRiuscito(r, utente, sale, dkNuova);
+            return;
+          } catch (e2) { /* aggiornamento non riuscito: entro comunque con la protezione vecchia */ }
+        }
         await accessoRiuscito(r, utente, sale, dk);
       } catch (e) {
         // offline: verifico la password con l'impronta locale salvata all'ultimo accesso (il gettone resta quello di prima)
@@ -3178,13 +3194,13 @@ async function renderAccesso() {
 $('pwdForm').onsubmit = async ev => {
   ev.preventDefault();
   const a = accLocale(), vecchia = $('pwdOld').value, nuova = $('pwdNew').value, msg = $('pwdMsg');
-  if (nuova.length < 8) { msg.textContent = 'La nuova password deve avere almeno 8 caratteri.'; return; }
+  if (nuova.length < PWD_MIN) { msg.textContent = 'La nuova password deve avere almeno ' + PWD_MIN + ' caratteri.'; return; }
   if (nuova !== $('pwdNew2').value) { msg.textContent = 'Le due password nuove non coincidono.'; return; }
   msg.textContent = 'Aggiornamento…';
   try {
     const sale = (await api('authSale', { utente: a.utente })).sale;
     const dkVecchia = await derivaDk(vecchia, sale);
-    const saleNuovo = b64u(crypto.getRandomValues(new Uint8Array(16))), dkNuova = await derivaDk(nuova, saleNuovo);
+    const saleNuovo = nuovoSale(), dkNuova = await derivaDk(nuova, saleNuovo);
     const r = await api('cambiaPassword', { dkVecchia, saleNuovo, dkNuova, dispositivo: nomeDispositivo() });
     store.set('tok', r.token);
     store.set('auth', Object.assign({}, accLocale(), { sale: saleNuovo, verif: await sha256(dkNuova + ':locale') }));
