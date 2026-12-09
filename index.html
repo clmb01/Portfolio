@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="styles.css?v=40">
 <!-- 09/12/2026: design system "scuro caldo" (ds/) e il suo adattamento alle viste esistenti -->
 <link rel="stylesheet" href="ds/ds.css?v=1">
-<link rel="stylesheet" href="ds/app.css?v=9">
+<link rel="stylesheet" href="ds/app.css?v=10">
 </head>
 <body class="ds in-home">
 
@@ -351,32 +351,29 @@
 
     <!-- ---------- CATEGORIE ---------- -->
     <section id="v-cat" class="view hidden">
-      <div class="kpis" id="catKpis"></div>
-      <div id="catIssues"></div>
-      <div class="card hidden" id="catAdd" style="margin-top:12px">
-        <div class="l">Nuova categoria <button class="link" id="catAddClose">Chiudi</button></div>
-        <div class="seg big" id="catAddTipo"><button data-v="figlio" class="on">Sottocategoria</button><button data-v="padre">Categoria padre</button></div>
-        <div id="catAddPadreBox" style="margin-top:12px">
-          <label class="cs" for="catAddPadre" style="display:block;margin:0 0 6px">Sotto la categoria padre</label>
-          <select id="catAddPadre" class="sel" style="width:100%"></select>
+      <!-- 09/12/2026: Categorie come la tavola H-Categorie (design scuro caldo) -->
+      <div class="pagina pagina--con-barra cat-pagina">
+        <div class="intestazione">
+          <button type="button" class="tasto-tondo" id="catBack" aria-label="Indietro"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <div class="intestazione__testi"><h1>Categorie</h1></div>
+          <button type="button" id="catNew" class="bottone-piccolo">+ Nuova</button>
         </div>
-        <label class="cs" for="catAddNome" style="display:block;margin:12px 0 6px">Nome</label>
-        <input id="catAddNome" class="f" autocomplete="off" maxlength="40" placeholder="Es. Palestra">
-        <p class="note" id="catAddMsg"></p>
-        <button id="catAddGo" class="btn" disabled>Aggiungi</button>
+        <div class="griglia griglia--3" id="catKpis"></div>
+        <div id="catIssues"></div>
+        <label class="cerca"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="catSearch" placeholder="Cerca categoria o sottocategoria" autocomplete="off" aria-label="Cerca categoria o sottocategoria"></label>
+        <div class="fila"><div class="segmenti segmenti--giallo" id="catFilter"><button type="button" data-v="all">Tutte</button><button type="button" data-v="used">Usate</button><button type="button" data-v="unused">Mai usate</button></div></div>
+        <div class="fila" id="catSort"><button type="button" class="chip chip--piccola chip--giallo" data-v="nome">A–Z</button><button type="button" class="chip chip--piccola chip--giallo" data-v="uso">Più usate</button></div>
+        <div id="catList" class="cat-lista"></div>
+        <section class="tessera cat-nuova hidden" id="catAdd">
+          <div class="tessera__testa"><span class="tessera__titolo">Nuova categoria</span><button type="button" class="tasto-testo t-muto" id="catAddClose">Chiudi</button></div>
+          <div class="segmenti segmenti--giallo" id="catAddTipo"><button type="button" data-v="figlio">Sottocategoria</button><button type="button" data-v="padre">Categoria padre</button></div>
+          <div id="catAddPadreBox" class="campo"><label for="catAddPadre" class="sr-only">Sotto la categoria padre</label><select id="catAddPadre" class="input"></select></div>
+          <div class="campo"><label for="catAddNome" class="etichetta">Nome</label><input id="catAddNome" class="input" autocomplete="off" maxlength="40" placeholder="Es. Palestra"></div>
+          <p class="sotto" id="catAddMsg"></p>
+          <button type="button" id="catAddGo" class="bottone" disabled>Aggiungi</button>
+        </section>
+        <p class="fonte" id="catSrc"></p>
       </div>
-      <div class="card" style="margin-top:12px">
-        <div class="row" style="margin-bottom:10px">
-          <input id="catSearch" class="f" placeholder="Cerca categoria o sottocategoria" autocomplete="off">
-          <button id="catNew" class="btn" style="width:auto;flex:none;padding:12px 14px;font-size:14px">+ Nuova</button>
-        </div>
-        <div class="filters" style="margin:10px 0 0">
-          <div class="seg" id="catFilter"><button data-v="all" class="on">Tutte</button><button data-v="used">Usate</button><button data-v="unused">Mai usate</button></div>
-          <div class="seg" id="catSort"><button data-v="nome" class="on">A–Z</button><button data-v="uso">Più usate</button></div>
-        </div>
-      </div>
-      <div id="catList" class="cat-grid"></div>
-      <p class="note" id="catSrc"></p>
     </section>
 
     <!-- ---------- CONTI CORRENTI ---------- -->
@@ -425,7 +422,8 @@
 
     <!-- ---------- INVESTIMENTI: TRANSAZIONI (ST01) ---------- -->
     <section id="v-st1" class="view hidden">
-      <div class="kpis" id="st1Kpis"></div>
+      <div class="inv-schede"></div>
+      <div class="griglia" id="st1Kpis"></div>
       <div class="card hidden" id="st1Form" style="margin-top:12px">
         <div class="l"><span id="st1FormTitle" style="text-transform:none;letter-spacing:0">Nuova transazione</span><button class="link" id="st1Close">Chiudi</button></div>
         <label class="cs fl" for="stTitolo">Titolo</label>
@@ -457,15 +455,13 @@
         </div>
         <p class="note" id="stMsg"></p>
       </div>
-      <div class="card" style="margin-top:12px">
-        <div class="row" style="margin-bottom:10px">
-          <input id="st1Search" class="f" placeholder="Cerca titolo, ISIN o simbolo" autocomplete="off">
-          <button id="st1New" class="btn" style="width:auto;flex:none;padding:12px 14px;font-size:14px">+ Nuova</button>
-        </div>
-        <div id="st1Chips" class="chips scroll"></div>
+      <div class="fila st1-cerca">
+        <label class="cerca"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="st1Search" placeholder="Cerca titolo, ISIN o simbolo" autocomplete="off" aria-label="Cerca titolo, ISIN o simbolo"></label>
+        <button id="st1New" class="st1-nuova" type="button" aria-label="Nuova transazione"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></button>
       </div>
-      <div id="st1List" class="st-list"></div>
-      <p class="note" id="st1Src"></p>
+      <div id="st1Chips" class="fila fila--scorre"></div>
+      <div id="st1List" class="inv-lista"></div>
+      <p class="fonte" id="st1Src"></p>
     </section>
 
     <!-- ---------- INVESTIMENTI: PREZZI E SYNC (ST02 / ST03) ---------- -->
@@ -484,18 +480,19 @@
 
     <!-- ---------- INVESTIMENTI: RENDIMENTO (08/12/2026) ---------- -->
     <section id="v-st3" class="view hidden">
+      <div class="inv-schede"></div>
       <div id="rendFiltri" class="filters"></div>
       <div id="rendBody"></div>
       <p class="note" id="rendSrc"></p>
     </section>
 
     <section id="v-st2" class="view hidden">
-      <div class="kpis" id="st2Kpis"></div>
-      <div class="filters" style="margin:12px 0 0">
-        <div class="seg" id="st2Filter"><button data-v="all" class="on">Tutti</button><button data-v="pos">In portafoglio</button><button data-v="nolive">Senza prezzo live</button></div>
-      </div>
-      <div id="st2List" class="cat-grid"></div>
-      <p class="note" id="st2Src"></p>
+      <div class="inv-schede"></div>
+      <div class="griglia" id="st2Kpis"></div>
+      <div class="segmenti segmenti--teal" id="st2Filter"><button type="button" data-v="all">Tutti</button><button type="button" data-v="pos">Posseduti</button><button type="button" data-v="nolive">Senza prezzo</button></div>
+      <div id="st2List" class="inv-lista"></div>
+      <div id="st2Avvisi"></div>
+      <p class="fonte" id="st2Src"></p>
     </section>
 
     <!-- ---------- PATRIMONIO ---------- -->
@@ -509,6 +506,6 @@
 <div id="avviso" class="avviso hidden" role="status"><span id="avvisoTesto" class="avviso__testo"></span><button type="button" id="avvisoAzione">Annulla</button></div>
 
 <script src="ds/icone.js?v=1"></script>
-<script src="app.js?v=54"></script>
+<script src="app.js?v=55"></script>
 </body>
 </html>

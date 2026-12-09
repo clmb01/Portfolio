@@ -259,3 +259,48 @@ body.senza-barra{padding-bottom:0}
 .lock.onb .lock-msg:empty,.setup--onb #cfgMsg:empty{display:none}
 .setup--onb>.stack{margin-top:auto!important}
 .lock.onb .btn,.setup--onb #cfgSave{margin-top:10px}
+/* Categorie (09/12/2026, tavola H-Categorie) */
+.cat-pagina .griglia--3{gap:10px}
+#catKpis .kpi .dlt{display:none}
+.cat-sistemare{display:flex;gap:12px;align-items:flex-start;background:var(--giallo-tenue);box-shadow:0 5px 0 var(--bordo)}
+.cat-sistemare__titolo{font-size:15px;font-weight:900}
+.cat-sistemare__testo{font-size:13px;font-weight:600;color:var(--muto);line-height:1.4;margin-top:2px}
+.cat-lista{display:flex;flex-direction:column;gap:14px}
+.cat-gruppo{padding:4px 14px}
+.cat-testa{width:100%;display:flex;align-items:center;gap:12px;padding:10px 0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.cat-testa .voce__titolo{font-size:15px;font-weight:900}
+.cat-ico{width:34px;display:grid;place-items:center;flex:none}
+.cat-figli{border-top:1px solid var(--traccia);padding-bottom:12px}
+.cat-figlio .icona-tessera{margin-left:2px}
+.cat-figlio--nuova .voce__titolo{color:var(--verde-testo)}
+.cat-aggiungi{margin-top:8px}
+.cat-nuova{border:2px solid var(--giallo);display:flex;flex-direction:column;gap:12px}
+.cat-nuova .tessera__testa{align-items:center}
+.cat-nuova #catAddMsg:empty{display:none}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.cat-pagina .kpi{padding:10px 12px}.cat-pagina .kpi .k{white-space:nowrap;gap:5px}
+/* Investimenti (09/12/2026, tavole H-Investimenti, H-Transazioni, H-Prezzi) */
+.segmenti--teal button[aria-pressed="true"]{background:var(--teal);box-shadow:0 3px 0 var(--teal-scuro);color:#fff}
+.chip--teal[aria-pressed="true"]{border:2px solid var(--teal);background:var(--teal-tenue);font-weight:800}
+.pillola--arancio{background:var(--arancio-tenue);color:var(--arancio-testo)}
+#v-st1,#v-st2,#v-st3{display:flex;flex-direction:column;gap:14px}
+#v-st1.hidden,#v-st2.hidden,#v-st3.hidden{display:none}
+.inv-schede .segmenti{width:100%}
+.st1-cerca{flex-wrap:nowrap;gap:10px}
+.st1-cerca .cerca{flex:1}
+.st1-nuova{width:50px;height:50px;flex:none;border:0;border-radius:14px;background:var(--verde);box-shadow:0 4px 0 var(--verde-bordo);color:var(--verde-inchiostro);display:grid;place-items:center;cursor:pointer}
+.inv-lista{display:flex;flex-direction:column;gap:12px}
+.inv-tx{padding:10px 14px}
+.inv-tx__riga{display:flex;align-items:center;gap:10px}
+.inv-tx__riga .voce__testi{cursor:pointer}
+.inv-tx__riga .voce__titolo{font-size:14.5px;font-weight:900}
+.inv-tx__destra{text-align:right;flex:none}
+.inv-tx__duplica{border:0;background:none;padding:2px 0 0;font:inherit;font-size:12.5px;font-weight:800;color:var(--verde-testo);cursor:pointer}
+.inv-tx__dettagli{padding:8px 0 2px}
+.kpi .dlt.t-giallo{color:var(--giallo-testo)}
+.inv-tx--nuova{outline:2px solid var(--verde)}
+.inv-prezzo:not(:last-child){border-bottom:1px solid var(--traccia)}
+.inv-prezzo__riga{width:100%;background:none;border:0;border-bottom:0!important;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.inv-prezzo__px{text-align:right;flex:none}
+.inv-prezzo__dettagli{font-size:12px;font-weight:600;color:var(--muto);display:flex;flex-direction:column;gap:4px;margin:0 0 10px;border-radius:12px}
+.inv-avviso{display:flex;gap:12px;align-items:flex-start;background:var(--giallo-tenue);font-size:13.5px;font-weight:700;line-height:1.45}

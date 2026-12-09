@@ -313,9 +313,9 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { chiusura: 'Chiusura del mese', chiusa: 'Mese chiuso', carte: 'Controlli', det: 'Movimento', profilo: 'Profilo', home: 'Home', analisi: 'Analisi', mov: 'Movimenti', rapido: 'Nuova operazione', mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
+const TITLES = { chiusura: 'Chiusura del mese', chiusa: 'Mese chiuso', carte: 'Controlli', det: 'Movimento', profilo: 'Profilo', home: 'Home', analisi: 'Analisi', mov: 'Movimenti', rapido: 'Nuova operazione', mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Investimenti',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
-  'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', 'an-730': 'Spese per il 730', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
+  'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', 'an-730': 'Spese per il 730', st2: 'Investimenti', st3: 'Investimenti', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => b.dataset.view === 'rapido' ? nuovoRapido() : go(b.dataset.view));
 // 09/12/2026: a quale scheda della barra in basso appartiene ogni vista
 function schedaDi(v) {
@@ -346,7 +346,7 @@ function go(v, tornando) {
   const scheda = schedaDi(v);
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.view === scheda) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.querySelectorAll('.drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  document.body.classList.toggle('in-home', v === 'home' || v === 'mov' || v === 'rapido' || v === 'pat' || v === 'profilo' || v === 'det' || v === 'chiusura' || v === 'chiusa' || v === 'carte'); // pagine con la propria intestazione
+  document.body.classList.toggle('in-home', v === 'home' || v === 'mov' || v === 'rapido' || v === 'pat' || v === 'profilo' || v === 'det' || v === 'chiusura' || v === 'chiusa' || v === 'carte' || v === 'cat'); // pagine con la propria intestazione
   document.body.classList.toggle('senza-barra', ['rapido', 'profilo', 'chiusura', 'chiusa', 'carte'].indexOf(v) >= 0);
   if (v !== 'mov' && S.elim) confermaEliminazione();
   if ($('preferiti')) $('preferiti').classList.add('hidden'); // uscendo da Movimenti l'eliminazione parte subito
@@ -362,6 +362,7 @@ function go(v, tornando) {
   else if (v === 'st2') loadSt2(true);
   if (sezione === 'an') { setAnOpen(true); loadAn(false); }
   if (v === 'st1' || v === 'st2' || v === 'st3') setInvOpen(true);
+  if (/^st\d$/.test(v)) invSchede(v);
   if (v === 'st3') loadRend(false);
   if (v === 'gc' || v === 'sd') setCtrlOpen(true);
   if (v === 'sd') loadSalute(false);
@@ -2625,6 +2626,12 @@ function hl(text, q) {
   if (i < 0) return text;
   return el('span', null, text.slice(0, i), el('mark', null, text.slice(i, i + q.length)), text.slice(i + q.length));
 }
+// ultima volta usata, in parole: oggi, ieri, 30 nov
+function ultimaVolta(d) {
+  if (!d) return '';
+  const o = new Date(), ie = new Date(); ie.setDate(ie.getDate() - 1);
+  return d === iso(o) ? 'oggi' : d === iso(ie) ? 'ieri' : giornoBreve(d) + (d.slice(0, 4) !== String(o.getFullYear()) ? ' ' + d.slice(0, 4) : '');
+}
 function renderCategorie() {
   const C = S.cat, U = S.catUi;
   if (!C) return;
@@ -2635,34 +2642,30 @@ function renderCategorie() {
   const nomiFigli = new Set(C.figli.map(f => f.nome.toLowerCase()));
   const orfani = C.figli.filter(f => !padreById[f.idPadre]);
   const mancanti = C.uso.filter(u => u.figlio && !nomiFigli.has(u.figlio.toLowerCase()));
-  const doppi = C.figli.map(f => f.nome.toLowerCase()).filter((n, i, a) => a.indexOf(n) !== i);
+  const doppi = [...new Set(C.figli.map(f => f.nome.toLowerCase()).filter((n, i, a) => a.indexOf(n) !== i))];
   const maiUsate = C.figli.filter(f => !uso[f.nome.toLowerCase()]).length;
-  const problemi = orfani.length + mancanti.length + doppi.length;
 
-  fill($('catKpis'), [
-    kpi('Categorie padre', String(C.padri.length), 'CA01'),
-    kpi('Sottocategorie', String(C.figli.length), 'CA02'),
-    kpi('Mai usate', String(maiUsate), 'nessuna operazione'),
-    kpi('Da controllare', String(problemi), problemi ? 'vedi sotto' : 'tutto in ordine')
-  ]);
+  fill($('catKpis'), [kpi('Padri', String(C.padri.length)), kpi('Sotto', String(C.figli.length)), kpi('Mai usate', String(maiUsate))]);
 
-  const issues = [];
-  if (orfani.length) issues.push(el('li', null, 'Sottocategorie con categoria padre inesistente: ',
-    orfani.map(f => f.nome + ' (ID padre ' + (f.idPadre === null ? 'vuoto' : f.idPadre) + ')').join(', ')));
-  if (mancanti.length) issues.push(el('li', null, 'Usate nelle operazioni ma assenti da CA02: ',
-    mancanti.map(u => u.figlio + ' (' + u.n + ' op.)').join(', ')));
-  if (doppi.length) issues.push(el('li', null, 'Sottocategorie con lo stesso nome: ', [...new Set(doppi)].join(', ')));
-  fill($('catIssues'), issues.length ? [el('div', { class: 'card issue', style: 'margin-top:12px' },
-    el('p', { class: 'ct' }, 'Da controllare'), el('ul', null, issues))] : []);
+  // cose da sistemare, in frasi
+  const frasi = [];
+  mancanti.forEach(u => frasi.push('"' + u.figlio + '" è usata nelle operazioni (' + u.n + ') ma non è in elenco'));
+  doppi.forEach(n => { const f = C.figli.filter(x => x.nome.toLowerCase() === n); frasi.push('"' + f[0].nome + '" esiste sotto ' + (f.length === 2 ? 'due' : f.length) + ' padri'); });
+  orfani.forEach(f => frasi.push('"' + f.nome + '" non ha una categoria padre (ID ' + (f.idPadre === null ? 'vuoto' : f.idPadre) + ')'));
+  fill($('catIssues'), frasi.length ? [el('section', { class: 'tessera cat-sistemare' },
+    el('span', { class: 'distintivo distintivo--grande distintivo--giallo' }, '?!'),
+    el('div', null, el('div', { class: 'cat-sistemare__titolo' }, frasi.length === 1 ? '1 cosa da sistemare' : frasi.length + ' cose da sistemare'),
+      el('div', { class: 'cat-sistemare__testo' }, frasi.join(' · '))))] : []);
 
   document.querySelectorAll('#catFilter button').forEach(b => {
-    b.classList.toggle('on', b.dataset.v === U.filter);
+    b.setAttribute('aria-pressed', b.dataset.v === U.filter ? 'true' : 'false');
     b.onclick = () => { U.filter = b.dataset.v; renderCategorie(); };
   });
   document.querySelectorAll('#catSort button').forEach(b => {
-    b.classList.toggle('on', b.dataset.v === U.sort);
+    b.setAttribute('aria-pressed', b.dataset.v === U.sort ? 'true' : 'false');
     b.onclick = () => { U.sort = b.dataset.v; renderCategorie(); };
   });
+  $('catBack').onclick = indietro;
   const search = $('catSearch');
   if (search.value !== U.q) search.value = U.q;
   search.oninput = () => { U.q = search.value; renderCategorie(); };
@@ -2671,6 +2674,8 @@ function renderCategorie() {
   const gruppi = C.padri.map(p => ({ p, figli: C.figli.filter(f => f.idPadre === p.id) }));
   if (orfani.length) gruppi.push({ p: { id: null, nome: 'Senza categoria padre' }, figli: orfani });
   const totN = g => g.figli.reduce((t, f) => t + ((uso[f.nome.toLowerCase()] || {}).n || 0), 0);
+  const totUscite = g => g.figli.reduce((t, f) => t + ((uso[f.nome.toLowerCase()] || {}).uscite || 0), 0);
+  const totEntrate = g => g.figli.reduce((t, f) => t + ((uso[f.nome.toLowerCase()] || {}).entrate || 0), 0);
   renderCatAdd();
   const cards = gruppi.map(g => {
     const matchP = q && g.p.nome.toLowerCase().indexOf(q) >= 0;
@@ -2684,26 +2689,32 @@ function renderCategorie() {
     figli = figli.sort((a, b) => U.sort === 'uso'
       ? ((uso[b.nome.toLowerCase()] || {}).n || 0) - ((uso[a.nome.toLowerCase()] || {}).n || 0)
       : a.nome.localeCompare(b.nome));
-    const n = totN(g);
+    const n = totN(g), usc = totUscite(g), ent = totEntrate(g);
     const key = String(g.p.id);
-    const card = el('div', { class: 'cat-card' + (U.closed[key] && !q ? ' closed' : '') },
-      el('div', { class: 'cat-head', onclick: () => { U.closed[key] = !U.closed[key]; card.classList.toggle('closed'); } },
-        el('span', { class: 't' }, hl(g.p.nome, q)),
-        g.p.id !== null ? el('span', { class: 'id' }, 'ID ' + g.p.id) : null,
-        el('span', { class: 's' }, g.figli.length + ' sottocat. · ' + n + ' op.'),
-        g.p.id !== null ? el('button', { class: 'cat-plus', title: 'Aggiungi sottocategoria a ' + g.p.nome, 'aria-label': 'Aggiungi sottocategoria a ' + g.p.nome,
-          onclick: e => { e.stopPropagation(); openCatAdd('figlio', g.p.id); } }, '+') : null),
-      figli.length ? figli.map(f => {
-        const u = uso[f.nome.toLowerCase()];
-        return el('div', { class: 'cat-f' + (u ? '' : ' unused') + (S.catUi.nuovo === 'f' + f.id ? ' new' : '') },
-          el('div', { class: 'n' }, el('span', null, hl(f.nome, q)), el('span', { class: 'id' }, 'ID ' + f.id)),
-          el('div', { class: 'u' }, u ? u.n + ' op.' : '—'),
-          el('div', { class: 'd' }, u ? [u.uscite ? 'Uscite ' + eur0(u.uscite) : '', u.entrate ? 'Entrate ' + eur0(u.entrate) : '', 'ultima ' + fmtD(u.ultima)].filter(Boolean).join(' · ') : 'Mai usata'));
-      }) : [el('div', { class: 'cat-f' }, el('div', { class: 'd' }, 'Nessuna sottocategoria'))]);
-    return { card, n, nome: g.p.nome };
+    // aperte: quella cercata o aperta a mano; di base solo la prima
+    const aperta = !!q || (U.aperte ? !!U.aperte[key] : false);
+    const sotto = g.figli.length + (g.figli.length === 1 ? ' sottocategoria' : ' sottocategorie') + (usc ? ' · uscite ' + eur0(usc) : ent ? ' · entrate ' + eur0(ent) : n ? '' : ' · mai usate');
+    const testa = el('button', { type: 'button', class: 'cat-testa', 'aria-expanded': aperta ? 'true' : 'false', onclick: () => { U.aperte = U.aperte || {}; U.aperte[key] = !aperta; renderCategorie(); } },
+      el('span', { class: 'cat-ico' }, icoCategoria(g.p.nome)),
+      el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, hl(g.p.nome, q)), el('div', { class: 'voce__sotto' }, sotto)),
+      svgIco('<svg class="freccia" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" style="transform:rotate(' + (aperta ? 90 : 0) + 'deg)"><path d="M9 6l6 6-6 6"/></svg>'));
+    const card = el('section', { class: 'tessera cat-gruppo' + (aperta ? ' cat-gruppo--aperto' : '') }, testa,
+      aperta ? el('div', { class: 'cat-figli' },
+        ...(figli.length ? figli.map(f => {
+          const u = uso[f.nome.toLowerCase()];
+          return el('div', { class: 'voce cat-figlio' + (S.catUi.nuovo === 'f' + f.id ? ' cat-figlio--nuova' : '') },
+            el('span', { class: 'icona-tessera icona-tessera--mini' }, icoCategoria(f.nome, g.p.nome)),
+            el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, hl(f.nome, q)),
+              el('div', { class: 'voce__sotto' }, u ? 'ultima ' + ultimaVolta(u.ultima) + (u.uscite ? ' · ' + eur0(u.uscite) : u.entrate ? ' · +' + eur0(u.entrate) : '') + ' · ' + u.n + ' op.' : 'mai usata')),
+            u ? null : el('span', { class: 'pillola pillola--giallo' }, 'mai usata'));
+        }) : [el('div', { class: 'voce' }, el('div', { class: 'voce__sotto' }, 'Nessuna sottocategoria'))]),
+        g.p.id !== null ? el('button', { type: 'button', class: 'chip chip--piccola cat-aggiungi', onclick: () => openCatAdd('figlio', g.p.id) }, '+ Sottocategoria in ' + g.p.nome) : null) : null);
+    return { card, n, nome: g.p.nome, key };
   }).filter(Boolean);
   if (U.sort === 'uso') cards.sort((a, b) => b.n - a.n); else cards.sort((a, b) => a.nome.localeCompare(b.nome));
-  fill($('catList'), cards.length ? cards.map(c => c.card) : [el('div', { class: 'card note' }, 'Nessuna categoria corrisponde alla ricerca')]);
+  // la prima volta si apre la prima categoria, come nella tavola
+  if (!U.aperte && cards.length) { U.aperte = { [cards[0].key]: true }; return renderCategorie(); }
+  fill($('catList'), cards.length ? cards.map(c => c.card) : [el('div', { class: 'tessera voce__sotto' }, 'Nessuna categoria corrisponde alla ricerca')]);
   $('catSrc').textContent = 'Fonte: ' + C.fonte + ' · aggiornato ' + new Date(C.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '. Le nuove categorie vengono scritte in DB_Dati (CAT_Padre, CAT_Figlio); per rinominarle o eliminarle usa il file.';
 }
 
@@ -2725,14 +2736,14 @@ function renderCatAdd() {
   const C = S.cat, A = S.catAdd;
   if (!C) return;
   document.querySelectorAll('#catAddTipo button').forEach(b => {
-    b.classList.toggle('on', b.dataset.v === A.tipo);
+    b.setAttribute('aria-pressed', b.dataset.v === A.tipo ? 'true' : 'false');
     b.onclick = () => { A.tipo = b.dataset.v; renderCatAdd(); };
   });
   $('catAddPadreBox').classList.toggle('hidden', A.tipo !== 'figlio');
   const sel = $('catAddPadre');
   const padri = C.padri.slice().sort((a, b) => a.nome.localeCompare(b.nome));
   if (A.idPadre === null && padri.length) A.idPadre = padri[0].id;
-  fill(sel, padri.map(p => el('option', { value: p.id }, p.nome + ' (ID ' + p.id + ')')));
+  fill(sel, padri.map(p => el('option', { value: p.id }, 'Sotto ' + p.nome)));
   sel.value = A.idPadre;
   sel.onchange = () => { A.idPadre = Number(sel.value); checkCatAdd(); };
   $('catAddNome').placeholder = A.tipo === 'figlio' ? 'Es. Palestra' : 'Es. Salute';
@@ -2748,7 +2759,7 @@ function checkCatAdd() {
     const dup = C.figli.find(f => f.nome.toLowerCase() === low);
     const p = C.padri.find(p => p.id === A.idPadre);
     if (dup) { ok = false; const dp = C.padri.find(x => x.id === dup.idPadre); msg = 'Esiste già "' + dup.nome + '"' + (dp ? ' sotto ' + dp.nome : '') + '.'; }
-    else if (ok && p) msg = 'Verrà aggiunta "' + nome + '" sotto ' + p.nome + ' nella scheda CAT_Figlio di DB_Dati.';
+    else if (ok && p) msg = 'Verrà aggiunta "' + nome + '" sotto ' + p.nome + '. Subito disponibile in Inserisci e Importa.';
   } else {
     if (C.padri.some(p => p.nome.toLowerCase() === low)) { ok = false; msg = 'Esiste già la categoria padre "' + nome + '".'; }
     else if (ok) msg = 'Verrà aggiunta la categoria padre "' + nome + '" nella scheda CAT_Padre di DB_Dati. Poi potrai aggiungerle le sottocategorie.';
@@ -2771,6 +2782,8 @@ $('catAddGo').onclick = async () => {
     } else {
       S.cat.figli.push({ id: r.id, idPadre: r.idPadre, nome: r.nome });
       S.catUi.nuovo = 'f' + r.id;
+      $('catAdd').classList.add('hidden');
+      S.catUi.aperte = Object.assign(S.catUi.aperte || {}, { [String(r.idPadre)]: true });
       toast('Sottocategoria "' + r.nome + '" aggiunta a ' + r.padre + ' (ID ' + r.id + ')');
       // subito disponibile anche in Inserisci e Importa
       if (S.cfg) {
@@ -3004,44 +3017,52 @@ function titoliSt1() {
   });
   return Object.values(m).sort((a, b) => b.n - a.n || a.nome.localeCompare(b.nome));
 }
+// 09/12/2026: le tre pagine degli investimenti hanno le schede in alto, come nella tavola H-Investimenti
+function invSchede(v) {
+  const box = document.querySelector('#v-' + v + ' .inv-schede'); if (!box) return;
+  fill(box, [el('div', { class: 'segmenti segmenti--teal' }, ...[['st3', 'Rendimento'], ['st1', 'Transazioni'], ['st2', 'Prezzi']].map(([k, t]) =>
+    el('button', { type: 'button', 'aria-pressed': k === v ? 'true' : 'false', onclick: () => { if (k !== v) { S.da[k] = S.da[v]; go(k, true); } } }, t)))]);
+}
+const giornoAnno = d => d ? giornoBreve(d) + ' ' + d.slice(0, 4) : '—';
 function renderSt1() {
   const T = S.st1, U = S.st1Ui;
   if (!T) return;
   const tx = T.transazioni;
   const netto = tx.reduce((t, x) => t + (/vendit/i.test(x.tipo) ? -1 : 1) * (x.qta || 0) * (x.prezzo || 0), 0);
-  const ultima = tx.reduce((m, x) => (x.data && x.data > m ? x.data : m), '');
+  const ult = tx.reduce((m, x) => (x.data && (!m || x.data > m.data) ? x : m), null);
   const tit = titoliSt1();
   fill($('st1Kpis'), [
-    kpi('Transazioni', String(tx.length), 'in ST01'),
     kpi('Titoli', String(tit.length), 'ISIN diversi'),
     kpi('Capitale investito', eur0(netto), 'acquisti meno vendite'),
-    kpi('Ultima transazione', ultima ? fmtD(ultima) : '—', '')
+    kpi('Transazioni', String(tx.length), 'in ST01'),
+    kpi('Ultima transazione', ult ? giornoBreve(ult.data) : '—', ult ? ult.simbolo || ult.nome : '')
   ]);
-  fill($('st1Chips'), [chip('Tutti', U.isin === 'all', () => { U.isin = 'all'; renderSt1(); }, 'sm')]
-    .concat(tit.map(t => chip(t.simbolo || t.nome, U.isin === t.isin, () => { U.isin = U.isin === t.isin ? 'all' : t.isin; renderSt1(); }, 'sm'))));
+  const ch = (t, on, fn) => el('button', { type: 'button', class: 'chip chip--piccola chip--teal', 'aria-pressed': on ? 'true' : 'false', onclick: fn }, t);
+  fill($('st1Chips'), [ch('Tutti', U.isin === 'all', () => { U.isin = 'all'; renderSt1(); })]
+    .concat(tit.map(t => ch(t.simbolo || t.nome, U.isin === t.isin, () => { U.isin = U.isin === t.isin ? 'all' : t.isin; renderSt1(); }))));
   const search = $('st1Search');
   if (search.value !== U.q) search.value = U.q;
   search.oninput = () => { U.q = search.value; U.limite = 60; renderSt1(); };
   const q = U.q.trim().toLowerCase();
   const lista = tx.filter(t => (U.isin === 'all' || t.isin === U.isin) &&
-    (!q || [t.nome, t.isin, t.simbolo].some(x => x.toLowerCase().indexOf(q) >= 0)))
+    (!q || [t.nome, t.isin, t.simbolo].some(x => (x || '').toLowerCase().indexOf(q) >= 0)))
     .sort((a, b) => (b.data || '').localeCompare(a.data || '') || (Number(b.id) || 0) - (Number(a.id) || 0));
   const righe = lista.slice(0, U.limite).map(t => {
-    const vendita = /vendit/i.test(t.tipo);
-    return el('div', { class: 'st-row' + (U.nuovi.indexOf(t.id) >= 0 ? ' new' : '') },
-      el('div', { class: 'n' }, t.nome + (t.simbolo ? ' · ' + t.simbolo : '')),
-      el('div', { class: 'v' }, eur((t.qta || 0) * (t.prezzo || 0))),
-      el('div', { class: 'd', style: 'grid-column:1/-1' }, (t.data ? fmtD(t.data) : '—') + ' · ' + fmtNum(t.qta) + ' × ' + fmtNum(t.prezzo) + ' ' + (t.valuta || '') +
-        ' · ' + t.intermedio + ' · ' + t.mercato + (t.commissioni ? ' · comm. ' + eur(t.commissioni) : '')),
-      el('div', { class: 'act' },
-        el('span', { class: 'tag ' + (vendita ? 'sell' : 'buy') }, t.tipo || '—'),
-        t.tipologia ? el('span', { class: 'tag' }, t.tipologia) : null,
-        t.id !== null ? el('span', { class: 'id' }, 'ID ' + t.id) : null,
-        el('span', { style: 'flex:1' }),
-        el('button', { class: 'chip sm', onclick: () => openStForm(t, true) }, 'Duplica')));
+    const vendita = /vendit/i.test(t.tipo), aperta = U.aperta === t.id;
+    const dettagli = [t.tipologia, t.intermedio, t.mercato, t.valuta, t.commissioni ? 'comm. ' + eur(t.commissioni) : '', t.id !== null ? 'ID ' + t.id : ''].filter(Boolean).join(' · ');
+    const apri = () => { U.aperta = aperta ? null : t.id; renderSt1(); };
+    return el('section', { class: 'tessera inv-tx' + (U.nuovi.indexOf(t.id) >= 0 ? ' inv-tx--nuova' : '') },
+      el('div', { class: 'inv-tx__riga' },
+        el('span', { class: 'pillola ' + (vendita ? 'pillola--arancio' : 'pillola--verde'), onclick: apri }, t.tipo || '—'),
+        el('div', { class: 'voce__testi', role: 'button', tabindex: '0', 'aria-expanded': aperta ? 'true' : 'false', onclick: apri, onkeydown: e => { if (e.key === 'Enter') apri(); } },
+          el('div', { class: 'voce__titolo' }, t.nome || t.isin),
+          el('div', { class: 'voce__sotto' }, giornoAnno(t.data) + ' · ' + fmtNum(t.qta) + ' × ' + eur(t.prezzo || 0))),
+        el('div', { class: 'inv-tx__destra' }, el('div', { class: 'voce__valore' }, eur((t.qta || 0) * (t.prezzo || 0))),
+          el('button', { type: 'button', class: 'inv-tx__duplica', onclick: () => openStForm(t, true) }, 'Duplica'))),
+      aperta ? el('div', { class: 'voce__sotto inv-tx__dettagli' }, dettagli) : null);
   });
-  if (lista.length > U.limite) righe.push(el('button', { class: 'btn ghost', onclick: () => { U.limite += 60; renderSt1(); } }, 'Mostra altre ' + Math.min(60, lista.length - U.limite)));
-  fill($('st1List'), righe.length ? righe : [el('div', { class: 'card note' }, 'Nessuna transazione trovata')]);
+  if (lista.length > U.limite) righe.push(el('button', { type: 'button', class: 'tasto-testo t-verde', style: 'align-self:center', onclick: () => { U.limite += 60; renderSt1(); } }, 'Mostra altre ' + Math.min(60, lista.length - U.limite)));
+  fill($('st1List'), righe.length ? righe : [el('div', { class: 'tessera voce__sotto' }, 'Nessuna transazione trovata')]);
   $('st1Src').textContent = 'Fonte: DB_Stock, scheda ST01_Transazioni · aggiornato ' + new Date(T.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) +
     '. Le nuove righe vengono aggiunte in fondo a ST01 con ID e Valore calcolati dalle formule del foglio.';
 }
@@ -3175,46 +3196,45 @@ async function loadSt2(force, manual) {
 function renderSt2() {
   const P = S.st2, U = S.st2Ui;
   if (!P) return;
-  const conLive = P.titoli.filter(t => t.prezzoLive !== null).length;
-  let valore = 0, stimato = false;
-  P.titoli.forEach(t => {
-    if (!(t.qta > 0)) return;
-    const px = t.prezzoLive !== null ? t.prezzoLive : t.syncPrezzo;
-    if (t.prezzoLive === null) stimato = true;
-    if (px !== null) valore += t.qta * px;
-  });
+  const conLive = P.titoli.filter(t => t.prezzoLive !== null).length, senza = P.titoli.length - conLive;
+  let valore = 0;
+  P.titoli.forEach(t => { const px = t.prezzoLive !== null ? t.prezzoLive : t.syncPrezzo; if (t.qta > 0 && px !== null) valore += t.qta * px; });
   fill($('st2Kpis'), [
-    kpi('Titoli', String(P.titoli.length), P.titoli.filter(t => t.qta > 0).length + ' in portafoglio'),
-    kpi('Prezzi live', conLive + ' su ' + P.titoli.length, conLive < P.titoli.length ? (P.titoli.length - conLive) + ' non disponibili' : 'tutti disponibili'),
-    kpi('Ultima sync (ST03)', P.ultimaSync ? fmtD(P.ultimaSync) : '—', P.ultimaSync ? giorniFa(P.ultimaSync, P.oggi) : ''),
-    kpi('Valore portafoglio', eur0(valore), stimato ? 'prezzo live, o ultima sync dove manca' : 'a prezzi live')
+    kpi('Prezzi live', conLive + ' / ' + P.titoli.length, senza ? (senza === 1 ? '1 senza prezzo' : senza + ' senza prezzo') : 'tutti disponibili'),
+    kpi('Ultima sync', P.ultimaSync ? giorniFa(P.ultimaSync, P.oggi) : '—', 'ST03 · ' + (P.ultimaSync ? fmtD(P.ultimaSync) : 'mai'))
   ]);
+  if (senza) { const n = $('st2Kpis').firstChild.querySelector('.dlt'); if (n) n.classList.add('t-giallo'); }
   document.querySelectorAll('#st2Filter button').forEach(b => {
-    b.classList.toggle('on', b.dataset.v === U.filter);
+    b.setAttribute('aria-pressed', b.dataset.v === U.filter ? 'true' : 'false');
     b.onclick = () => { U.filter = b.dataset.v; renderSt2(); };
   });
   const lista = P.titoli.filter(t => U.filter === 'all' || (U.filter === 'pos' ? t.qta > 0 : t.prezzoLive === null))
     .sort((a, b) => (b.qta > 0) - (a.qta > 0) || a.nome.localeCompare(b.nome));
-  fill($('st2List'), lista.length ? lista.map(t => {
-    const varSync = t.prezzoLive !== null && t.syncPrezzo ? (t.prezzoLive - t.syncPrezzo) / t.syncPrezzo * 100 : null;
+  const riga = t => {
+    const live = t.prezzoLive !== null, aperta = U.aperto === t.isin;
+    const varSync = live && t.syncPrezzo ? (t.prezzoLive - t.syncPrezzo) / t.syncPrezzo * 100 : null;
     const varPrec = t.syncPrezzo !== null && t.syncPrecPrezzo ? (t.syncPrezzo - t.syncPrecPrezzo) / t.syncPrecPrezzo * 100 : null;
-    const px = t.prezzoLive !== null ? t.prezzoLive : t.syncPrezzo;
+    const px = live ? t.prezzoLive : t.syncPrezzo;
     const pl = t.qta > 0 && t.prezzoMedio && px !== null ? (px - t.prezzoMedio) / t.prezzoMedio * 100 : null;
-    return el('div', { class: 'cc-card' },
-      el('div', { class: 'cc-top' }, el('b', null, t.nome || t.isin), t.tipologia ? el('span', { class: 'tag' }, t.tipologia) : null),
-      el('div', { class: 'cc-desc' }, [t.simbolo, t.isin, t.mercato].filter(Boolean).join(' · ')),
-      (t.area || t.settore) ? el('div', { class: 'cc-desc', style: 'margin-top:6px' }, t.area ? el('span', { class: 'tag' }, t.area) : null, t.settore ? el('span', { class: 'tag' }, t.settore) : null) : null,
-      el('div', { class: 'px' },
-        el('div', null, el('div', { class: 'k' }, 'Prezzo live (ST02)'),
-          el('div', { class: 'v' }, t.prezzoLive !== null ? fmtNum(t.prezzoLive) : 'Non disponibile'),
-          el('div', { class: 's' }, t.prezzoLive !== null ? (varSync !== null ? pct(varSync, 2) + ' dall\'ultima sync' : '') : (t.prezzoLiveRaw || ''))),
-        el('div', null, el('div', { class: 'k' }, 'Ultima sync (ST03)'),
-          el('div', { class: 'v' }, t.syncPrezzo !== null ? fmtNum(t.syncPrezzo) : '—'),
-          el('div', { class: 's' }, t.syncData ? fmtD(t.syncData) + ' · ' + giorniFa(t.syncData, P.oggi) + (varPrec !== null ? ' · ' + pct(varPrec, 2) + ' sulla precedente' : '') : 'Mai sincronizzato'))),
-      t.qta > 0 ? el('div', { class: 'cc-tip' }, 'In portafoglio: ', el('b', null, fmtNum(t.qta)),
-        px !== null ? ' · valore ' + eur(t.qta * px) : '', t.prezzoMedio ? ' · carico medio ' + fmtNum(t.prezzoMedio, 2) : '',
-        pl !== null ? ' (' + pct(pl, 1) + ')' : '') : null);
-  }) : [el('div', { class: 'card note' }, 'Nessun titolo in questa vista')]);
+    return el('div', { class: 'inv-prezzo' },
+      el('button', { type: 'button', class: 'voce inv-prezzo__riga', 'aria-expanded': aperta ? 'true' : 'false', onclick: () => { U.aperto = aperta ? null : t.isin; renderSt2(); } },
+        el('span', { class: 'distintivo ' + (live ? 'distintivo--verde' : 'distintivo--giallo') }, live ? '✓' : '!'),
+        el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, t.nome || t.isin),
+          el('div', { class: 'voce__sotto' }, (t.simbolo || t.isin) + (t.qta > 0 ? ' · in portafoglio ' + fmtNum(t.qta) : ''))),
+        el('div', { class: 'inv-prezzo__px' }, el('div', { class: 'voce__valore' }, px !== null ? eur(px) : '—'),
+          el('div', { class: 'voce__sotto' + (live ? '' : ' t-giallo') }, live ? (varSync !== null ? pct(varSync, 2) + ' dalla sync' : 'live') : 'prezzo live mancante'))),
+      aperta ? el('div', { class: 'tessera--incavo inv-prezzo__dettagli' },
+        el('div', null, [t.isin, t.tipologia, t.mercato, t.area, t.settore].filter(Boolean).join(' · ')),
+        el('div', null, 'Ultima sync (ST03): ' + (t.syncPrezzo !== null ? fmtNum(t.syncPrezzo) : '—') + (t.syncData ? ' · ' + fmtD(t.syncData) + ' · ' + giorniFa(t.syncData, P.oggi) : ' · mai sincronizzato') + (varPrec !== null ? ' · ' + pct(varPrec, 2) + ' sulla precedente' : '')),
+        !live && t.prezzoLiveRaw ? el('div', null, 'Prezzo live (ST02): ' + t.prezzoLiveRaw) : null,
+        t.qta > 0 ? el('div', null, 'Valore ' + (px !== null ? eur(t.qta * px) : '—') + (t.prezzoMedio ? ' · carico medio ' + fmtNum(t.prezzoMedio, 2) : '') + (pl !== null ? ' (' + pct(pl, 1) + ')' : '')) : null) : null);
+  };
+  fill($('st2List'), lista.length ? [el('section', { class: 'tessera tessera--stretta' }, ...lista.map(riga))] : [el('div', { class: 'tessera voce__sotto' }, 'Nessun titolo in questa vista')]);
+  // avviso per i titoli posseduti senza prezzo live: il valore di oggi usa l'ultimo prezzo storicizzato
+  const mancanti = P.titoli.filter(t => t.prezzoLive === null && t.qta > 0);
+  fill($('st2Avvisi'), mancanti.length ? [el('section', { class: 'tessera inv-avviso' }, el('span', { class: 'distintivo distintivo--grande distintivo--giallo' }, '!'),
+    el('div', null, 'Per ' + mancanti.map(t => t.simbolo || t.nome).join(', ') + ' il prezzo live non è disponibile: il valore di oggi usa l\'ultimo prezzo storicizzato' +
+      (mancanti[0].syncData ? ' (' + giornoBreve(mancanti[0].syncData) + ')' : '') + '. Valore del portafoglio: ' + eur0(valore) + '.'))] : []);
   $('st2Src').textContent = 'Fonte: DB_Stock, ST02_Prezzi_Live (prezzi letti dal web dal foglio) e ST03_Storicizzazione_Prezzo; quantità e carico medio calcolati da ST01 · aggiornato ' +
     new Date(P.ts).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) + '.';
 }
