@@ -3173,10 +3173,11 @@ function anRicorrenti() {
       kpi('Quota sulle uscite', (() => { const t = usc.reduce((s, o) => s - o.imp, 0); return t ? Math.round(annuo / t * 100) + '%' : '—'; })(), 'delle uscite degli ultimi 12 mesi')),
     el('div', { class: 'an-grid' }, card('', el('p', { class: 'ct' }, 'Elenco'),
       el('p', { class: 'cs' }, 'Uscite con la stessa descrizione in almeno 3 mesi diversi e importo simile ogni volta · ' + notaEscluse()),
-      ric.length ? ric.map(g => el('div', { class: 'gc-item' },
-        el('div', { class: 'n' }, g.desc),
-        el('div', { class: 'v' }, eur0(g.tot) + '/anno'),
-        el('div', { class: 'd' }, 'circa ' + eur(g.media) + ' · in ' + g.nm + (g.nm === 1 ? ' mese' : ' mesi') + ' su 12 · ' + g.fig + ' · ' + g.conto + ' · ultima ' + fmtD(g.ultima))))
+      ric.length ? ric.map(g => el('div', { class: 'voce' }, // 09/12/2026: righe come la tavola H-Ricorrenti
+        el('span', { class: 'icona-tessera' }, icoCategoria(g.fig, padreOf[g.fig], g.desc)),
+        el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, g.desc),
+          el('div', { class: 'voce__sotto' }, 'in ' + g.nm + (g.nm === 1 ? ' mese' : ' mesi') + ' su 12 · ' + g.fig + ' · ' + g.conto + ' · ultima ' + fmtD(g.ultima))),
+        el('span', { class: 'voce__valore', style: 'text-align:right' }, eur(g.media), el('div', { class: 'kpi__nota', style: 'font-size:11px' }, eur0(g.tot) + '/anno'))))
         : el('div', { class: 'note' }, 'Nessuna spesa ricorrente trovata negli ultimi 12 mesi.')))
   ]);
 }
@@ -3353,7 +3354,8 @@ function anBudget() {
   const U = S.anUi, ops = anOps(), oggi = anOggi(), bud = S.an.imp.budget || {};
   const mesiSel = Array.from({ length: 12 }, (_, i) => oggi.k - i);
   if (!U.mese || mesiSel.indexOf(Number(U.mese)) < 0) U.mese = String(oggi.k);
-  fill($('anFiltri'), [sel('anMese', mesiSel.map(k => [String(k), MESI_LUNGHI[k % 12] + ' ' + Math.floor(k / 12)]), U.mese, x => { U.mese = x; renderAn(); }, 'Mese')]);
+  fill($('anFiltri'), [sel('anMese', mesiSel.map(k => [String(k), MESI_LUNGHI[k % 12] + ' ' + Math.floor(k / 12)]), U.mese, x => { U.mese = x; renderAn(); }, 'Mese'),
+    el('button', { type: 'button', class: 'tasto-testo t-verde', onclick: () => { U.budMod = !U.budMod; renderAn(); } }, U.budMod ? 'Fatto' : 'Modifica')]);
   const k = Number(U.mese);
   const usc = ops.filter(o => o.imp < 0 && spesa(o));
   const speso = {}, media6 = {};
@@ -3372,31 +3374,45 @@ function anBudget() {
       kpi('Speso', eur0(totS), 'nelle categorie con budget', 'var(--s2)'),
       kpi('Rimane', signed(totB - totS), corrente ? 'giorno ' + oggi.g + ' di ' + giorniMese : MESI_LUNGHI[k % 12]),
       kpi('Oltre il budget', String(oltre), oltre ? '⚠ da tenere d\'occhio' : 'nessuna categoria')),
-    el('div', { class: 'an-grid' }, card('', el('p', { class: 'ct' }, 'Categorie'),
-      el('p', { class: 'cs' }, 'Scrivi un tetto mensile e premi Invio (lascia vuoto per toglierlo). Accanto trovi la media degli ultimi 6 mesi come riferimento.'),
-      padri.length ? padri.map(p => {
-        const b = bud[p], sp = speso[p] || 0, has = b !== undefined;
-        const perc = has && b > 0 ? sp / b * 100 : 0;
-        const inp = el('input', { class: 'f', inputmode: 'decimal', placeholder: 'budget €', value: has ? String(b).replace('.', ',') : '', 'aria-label': 'Budget ' + p });
-        const salva = async () => {
+    // 09/12/2026: una tessera per categoria (tavola H-Budget); "Modifica" mostra i campi per cambiare i tetti
+    ...padri.filter(p => bud[p] !== undefined || U.budMod).map(p => {
+      const b = bud[p], sp = speso[p] || 0, has = b !== undefined;
+      const perc = has && b > 0 ? sp / b * 100 : 0, oltre = has && sp > b;
+      const k = window.Icone && Icone.chiaveCategoria(p);
+      let inp = null;
+      if (U.budMod) {
+        const prop = Math.round((media6[p] || 0) / 10) * 10;
+        inp = el('input', { class: 'input', inputmode: 'decimal', placeholder: prop ? 'proposta ' + prop + ' €' : 'budget €', value: has ? String(b).replace('.', ',') : '', 'aria-label': 'Budget ' + p, style: 'margin-top:8px' });
+        inp.onchange = async () => {
           const t = inp.value.trim(), n = t === '' ? '' : parseNum(t);
           if (t !== '' && !(n >= 0)) { toast('Importo non valido', true); return; }
           if ((t === '' && !has) || (has && n === b)) return;
           try { await anSalva('budget', p, n); toast(t === '' ? 'Budget di ' + p + ' tolto' : 'Budget di ' + p + ' salvato'); renderAn(); }
           catch (e) { toast('Errore: ' + e.message, true); }
         };
-        inp.onchange = salva;
         inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
-        return el('div', { class: 'budget-row' },
-          el('div', { class: 'budget-top' }, el('div', { class: 'n' }, p),
-            el('div', { class: 'v' }, has ? [el('b', null, eur0(sp)), ' su ' + eur0(b)] : eur0(sp))),
-          has ? el('div', { class: 'budget-track' }, el('div', { class: 'budget-fill' + (perc <= 100 ? ' ok' : ''), style: 'width:' + Math.min(100, perc) + '%' })) : null,
-          el('div', { class: 'budget-meta' },
-            el('span', null, has ? (sp > b ? el('span', { class: 'over' }, '⚠ superato di ' + eur0(sp - b)) : 'restano ' + eur0(b - sp) + ' (' + Math.round(perc) + '% usato)') : 'nessun budget',
-              ' · media 6 mesi ' + eur0(media6[p] || 0)),
-            inp));
-      }) : el('div', { class: 'note' }, 'Nessuna uscita recente.')),
-      el('p', { class: 'note' }, 'Il budget vale per ogni mese. La barra è verde finché resti sotto il tetto e arancione quando lo superi. ' + notaEscluse()))
+      }
+      return el('section', { class: 'tessera' }, el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:12px;align-items:flex-start' },
+        k ? svgIco(Icone.categoria(k, 30)) : null,
+        el('div', { style: 'flex:1;min-width:0' },
+          el('div', { class: 'fila', style: 'justify-content:space-between;flex-wrap:nowrap' }, el('span', { class: 'voce__titolo', style: 'font-size:14.5px;font-weight:900' }, p),
+            el('span', { style: 'font-size:14px;font-weight:900' + (oltre ? ';color:var(--rosso-testo)' : '') }, has ? Math.round(sp) + ' / ' + Math.round(b) + ' €' : eur0(sp))),
+          has ? el('div', { class: 'barra barra--' + (perc > 100 ? 'rosso' : perc >= 80 ? 'giallo' : 'verde'), style: 'margin:7px 0 5px;height:10px' }, el('span', { style: 'width:' + Math.min(100, perc).toFixed(1) + '%' })) : null,
+          el('div', { class: 'fila', style: 'justify-content:space-between;font-size:11.5px;font-weight:700;color:var(--muto)' },
+            el('span', null, 'media 6 mesi ' + eur0(media6[p] || 0)), el('span', null, !has ? 'nessun budget' : oltre ? 'oltre di ' + eur0(sp - b) : 'restano ' + eur0(b - sp))),
+          inp)));
+    }),
+    (() => {
+      const senza = padri.filter(p => bud[p] === undefined && (media6[p] || speso[p]));
+      if (U.budMod || !senza.length) return null;
+      return el('section', { class: 'tessera budget-nuovo' }, el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:12px' },
+        window.Icone ? svgIco(Icone.strumento('budget', 30)) : null,
+        el('div', { style: 'flex:1;min-width:0' }, el('div', { style: 'font-size:14px;font-weight:900' }, 'Imposta un tetto'),
+          el('div', { class: 'voce__sotto' }, senza.slice(0, 3).join(', ') + (senza.length > 3 ? ' e altre ' + (senza.length - 3) : '') + (senza.length === 1 ? ' non ha' : ' non hanno') + ' ancora un budget')),
+        el('button', { type: 'button', class: 'bottone-piccolo', onclick: () => { U.budMod = true; renderAn(); } }, 'Proponi')));
+    })(),
+    el('div', { class: 'mov-nota' }, U.budMod ? 'Scrivi un tetto e premi Invio, lascia vuoto per toglierlo. La proposta è la media degli ultimi 6 mesi.' : 'Quando salvi un\'uscita ti avviso all\'80% e quando superi il tetto.'),
+    el('p', { class: 'note' }, notaEscluse())
   ]);
 }
 
@@ -3482,7 +3498,7 @@ function anProiezione() {
     finora === 0 ? el('div', { class: 'warn', style: 'margin-top:12px' }, 'Nessuna uscita registrata finora in ' + nomeM.toLowerCase() + ': la stima diventa utile man mano che inserisci o importi le operazioni del mese.') : null,
     el('div', { class: 'an-grid two' },
       card('span2', el('p', { class: 'ct' }, 'Uscite cumulate nel mese'), el('p', { class: 'cs' }, 'Reale fino a oggi, stima fino a fine mese, contro la media degli ultimi mesi · ' + notaEscluse()),
-        legenda([{ t: 'Reale', col: 'var(--s1)' }, { t: 'Stima', col: 'var(--s1)', dash: 1 }, { t: 'Media mesi precedenti', col: 'var(--cmpB)', dash: 1 }]), chartBox('anProj', true),
+        legenda([{ t: 'Reale', col: 'var(--arancio)' }, { t: 'Stima', col: 'var(--arancio)', dash: 1 }, { t: 'Media mesi precedenti', col: 'var(--muto)', dash: 1 }]), chartBox('anProj', true),
         entrate ? el('p', { class: 'note' }, 'Entrate del mese finora: ' + eur0(entrate) + ' · risparmio stimato a fine mese: ' + signed(entrate - proiezione) + ' (se non arrivano altre entrate).') : null),
       card('', el('p', { class: 'ct' }, 'Dati reali: uscite di ' + nomeM.toLowerCase()),
         el('p', { class: 'cs' }, opsMese.length + (opsMese.length === 1 ? ' operazione' : ' operazioni') + ' · totale ' + eur(finora)),
@@ -3506,9 +3522,9 @@ function anProiezione() {
           el('td', null, eur(media[i])))))))))
   ]);
   makeChart('anProj', { type: 'line', data: { labels: Array.from({ length: giorniMese }, (_, i) => String(i + 1)), datasets: [
-    lineDs('Reale', questo.map((x, i) => i < oggi.g ? r2(x) : null), css('--s1'), { tension: 0 }),
-    lineDs('Stima', stima.map(x => x === null ? null : r2(x)), css('--s1'), { borderDash: [3, 4], tension: 0 }),
-    lineDs('Media mesi precedenti', media.map(r2), css('--cmpB'), { borderDash: [5, 4] })] },
+    lineDs('Reale', questo.map((x, i) => i < oggi.g ? r2(x) : null), css('--arancio'), { tension: 0, borderWidth: 3 }),
+    lineDs('Stima', stima.map(x => x === null ? null : r2(x)), css('--arancio'), { borderDash: [3, 4], tension: 0 }),
+    lineDs('Media mesi precedenti', media.map(r2), css('--muto'), { borderDash: [5, 4] })] },
     options: Object.assign(optsIndex({ beginAtZero: true }), { plugins: { tooltip: { callbacks: { title: it => 'Giorno ' + it[0].label, label: ttEur.callbacks.label } } } }) });
 }
 

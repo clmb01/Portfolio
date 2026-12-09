@@ -137,3 +137,16 @@ body.senza-barra{padding-bottom:0}
 .edit-az{display:flex;gap:14px}
 .edit-del{color:var(--rosso-testo)!important}
 #v-ins .sugg button{font-family:inherit}
+
+/* Strumenti di Analisi (09/12/2026) */
+.an-desc{background:var(--incavo);border-radius:14px;padding:10px 12px;font-size:12.5px;font-weight:600;color:var(--muto);line-height:1.4;border-left:4px solid var(--giallo)}
+#anBody>.tessera,#anBody>.mov-nota{margin-top:14px}
+#anBody>.kpis+.tessera{margin-top:16px}
+.tasto-testo.t-verde{color:var(--verde-testo)}
+.budget-nuovo{background:transparent;box-shadow:none;border:2px dashed var(--spento)}
+/* Blocco e primo avvio */
+.lock-icona{width:96px;height:96px;margin:0 auto 6px;border-radius:28px;background:var(--tessera);box-shadow:0 5px 0 var(--bordo);display:grid;place-items:center}
+.lock h2,.setup h2{font-size:28px;font-weight:900;letter-spacing:-.02em}
+.lock .lbl,.setup label{font-size:12px;font-weight:800;color:var(--muto);letter-spacing:.04em;text-transform:uppercase}
+.lock .f,.setup .f{height:50px;border-radius:14px;background:var(--incavo);border:0;font-weight:800}
+.lock .f:focus,.setup .f:focus{outline:2px solid var(--verde);outline-offset:0}

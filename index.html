@@ -18,23 +18,15 @@
 <link rel="stylesheet" href="styles.css?v=40">
 <!-- 09/12/2026: design system "scuro caldo" (ds/) e il suo adattamento alle viste esistenti -->
 <link rel="stylesheet" href="ds/ds.css?v=1">
-<link rel="stylesheet" href="ds/app.css?v=4">
+<link rel="stylesheet" href="ds/app.css?v=5">
 </head>
 <body class="ds in-home">
 
 <!-- ============ ACCESSO (08/12/2026) ============ -->
 <section id="lock" class="lock hidden" aria-label="Accesso">
   <div class="lock-box">
-    <!-- 09/12/2026: illustrazione al posto del lucchetto: la casa dei tuoi conti, di notte -->
-    <div class="lock-scena" aria-hidden="true"><svg viewBox="0 0 280 120">
-      <rect width="280" height="120" style="fill:var(--p-blu)"/>
-      <circle cx="222" cy="34" r="15" style="fill:var(--p-luna)"/><circle cx="230" cy="29" r="13" style="fill:var(--p-blu)"/>
-      <circle cx="46" cy="26" r="1.8" style="fill:var(--p-ink)"/><circle cx="150" cy="18" r="1.8" style="fill:var(--p-ink)"/><circle cx="182" cy="46" r="1.4" style="fill:var(--p-ink)"/>
-      <path d="M0 92c40-30 90-30 130-6s80 18 150-10v44H0z" style="fill:var(--p-salvia);stroke:var(--p-ink)" stroke-width="2.2"/>
-      <path d="M0 106c60-16 120-12 180 0s80 4 100-4v18H0z" style="fill:var(--p-salvia2);stroke:var(--p-ink)" stroke-width="2.2"/>
-      <path d="M100 88V66l22-16 22 16v22z" style="fill:var(--p-arancio);stroke:var(--p-ink)" stroke-width="2.2" stroke-linejoin="round"/>
-      <rect x="114" y="70" width="16" height="18" rx="2" style="fill:var(--p-giallo);stroke:var(--p-ink)" stroke-width="2.2"/>
-    </svg></div>
+    <!-- 09/12/2026: il lucchetto del set di icone del design scuro caldo -->
+    <div class="lock-icona" aria-hidden="true"><svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><path d="M10.5 15v-4a5.5 5.5 0 0 1 11 0v4" fill="none" stroke-width="3.6" stroke-linecap="round" style="stroke:var(--giallo-scuro)"/><rect x="6" y="14" width="20" height="15" rx="4.5" style="fill:var(--giallo)"/><circle cx="16" cy="20" r="2.4" style="fill:var(--ico-buco)"/><rect x="14.8" y="20.5" width="2.4" height="4.5" rx="1.2" style="fill:var(--ico-buco)"/></svg></div>
     <h2 id="lockTitle">Finanze</h2>
     <p id="lockSub"></p>
     <form id="lockForm" autocomplete="on">
@@ -508,6 +500,6 @@
 <div id="avviso" class="avviso hidden" role="status"><span id="avvisoTesto" class="avviso__testo"></span><button type="button" id="avvisoAzione">Annulla</button></div>
 
 <script src="ds/icone.js?v=1"></script>
-<script src="app.js?v=49"></script>
+<script src="app.js?v=50"></script>
 </body>
 </html>
