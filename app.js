@@ -229,7 +229,11 @@ function closeSetup() {
 function tornaIndietro() { if (setupInStoria) history.back(); else closeSetup(); }
 $('cfgCancel').onclick = tornaIndietro;
 $('setupBack').onclick = tornaIndietro;
-window.addEventListener('popstate', () => { if (setupInStoria) { setupInStoria = false; closeSetup(); } });
+window.addEventListener('popstate', () => {
+  if (setupInStoria) { setupInStoria = false; closeSetup(); return; }
+  if (S.view && VISTE_RADICE.indexOf(S.view) < 0) tornaAlGenitore();
+  else if (history.state && history.state.vista) history.back(); // voci rimaste da pagine interne già chiuse
+});
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setup').classList.contains('hidden')) tornaIndietro(); });
 $('cfgSave').onclick = async () => {
   const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
@@ -337,9 +341,16 @@ function genitore(v) {
   if (v === 'imp' || v === 'cerca' || v === 'det') return 'mov';
   return 'home';
 }
-function indietro() { const g = genitore(S.view); delete S.da[S.view]; go(g, true); }
+function tornaAlGenitore() { const g = genitore(S.view); delete S.da[S.view]; go(g, true); }
+// 09/12/2026: il tasto Indietro del telefono (e del browser) fa come la freccia: ogni pagina interna è una voce
+// della cronologia; le schede in basso la sostituiscono, così dalla Home "indietro" esce dall'app come prima.
+function indietro() { if (history.state && history.state.vista === S.view) history.back(); else tornaAlGenitore(); }
 function go(v, tornando) {
   if (!tornando && S.view && S.view !== v && VISTE_RADICE.indexOf(v) < 0) S.da[v] = S.view;
+  try {
+    if (VISTE_RADICE.indexOf(v) >= 0 || tornando) { if (history.state && history.state.vista) history.replaceState({ vista: v }, ''); }
+    else if (S.view !== v) history.pushState({ vista: v }, '');
+  } catch (e) { /* cronologia non disponibile: la navigazione funziona lo stesso */ }
   S.view = v;
   const radice = VISTE_RADICE.indexOf(v) >= 0;
   $('btnBack').classList.toggle('hidden', radice); $('btnMenu').classList.toggle('hidden', !radice);
