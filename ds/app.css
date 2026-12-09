@@ -246,3 +246,16 @@ body.senza-barra{padding-bottom:0}
 .imp-bar .bottone.confirm{background:var(--arancio);box-shadow:0 5px 0 var(--arancio-scuro)}
 .imp-sum{color:var(--muto);font-weight:600}
 .imp-sum b{color:var(--testo);font-weight:900}
+/* Primo avvio: puntini sempre alla stessa altezza in alto, pulsante principale sempre in fondo */
+.lock.onb{align-items:stretch;padding:0}
+.lock.onb .lock-box,.setup.setup--onb{width:100%;max-width:460px;margin:0 auto;min-height:100vh;min-height:100dvh;box-sizing:border-box;padding:40px 16px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column}
+.lock.onb .lock-icona,#setupOnb .lock-icona{margin:0 auto 14px}
+.lock.onb form{flex:1}
+.lock.onb #lockBtn{margin-top:auto}
+.lock.onb #lockOffer{margin-top:auto;display:flex;flex-direction:column-reverse}
+.lock.onb #lockOffer.hidden,.lock.onb #lockTema.hidden{display:none}
+.lock.onb #lockTema{flex:1;display:flex;flex-direction:column}
+.lock.onb #lockInizia{margin-top:auto}
+.lock.onb .lock-msg:empty,.setup--onb #cfgMsg:empty{display:none}
+.setup--onb>.stack{margin-top:auto!important}
+.lock.onb .btn,.setup--onb #cfgSave{margin-top:10px}

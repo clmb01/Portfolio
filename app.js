@@ -4311,6 +4311,7 @@ function mostraBlocco(modo, msg) {
   if (modo === 'crea') S.onb = true;
   const passo = { crea: 1, offerta: 2, aspetto: 3 }[modo], onb = !!S.onb && passo !== undefined;
   $('lockPunti').classList.toggle('hidden', !onb);
+  $('lock').classList.toggle('onb', onb);
   fill($('lockPunti'), onb ? [0, 1, 2, 3].map(i => el('span', { class: i <= passo ? 'attivo' : '' })) : []);
   if (window.Icone) $('lockIcona').innerHTML = Icone.strumento(modo === 'offerta' ? 'finger' : modo === 'aspetto' ? 'moon' : 'lock', 56);
   $('lockTema').classList.toggle('hidden', modo !== 'aspetto');
