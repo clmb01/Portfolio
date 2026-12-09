@@ -16,8 +16,11 @@
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="styles.css?v=40">
+<!-- 09/12/2026: design system "scuro caldo" (ds/) e il suo adattamento alle viste esistenti -->
+<link rel="stylesheet" href="ds/ds.css?v=1">
+<link rel="stylesheet" href="ds/app.css?v=1">
 </head>
-<body>
+<body class="ds in-home">
 
 <!-- ============ ACCESSO (08/12/2026) ============ -->
 <section id="lock" class="lock hidden" aria-label="Accesso">
@@ -100,21 +103,21 @@
 <!-- ============ APP ============ -->
 <div id="app" class="hidden">
   <header class="top">
-    <button id="btnMenu" class="icon-btn" title="Menu" aria-label="Apri menu" aria-controls="drawer" aria-expanded="false">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-    </button>
+    <!-- 09/12/2026: niente hamburger: l'avatar apre il profilo con gli strumenti -->
+    <button id="btnMenu" class="avatar" type="button" title="Profilo e strumenti" aria-label="Profilo e strumenti" aria-controls="drawer" aria-expanded="false">S</button>
     <h1 id="title">Il mese</h1>
     <button id="btnRefresh" class="icon-btn" title="Aggiorna dati" aria-label="Aggiorna dati">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
     </button>
   </header>
 
-  <nav class="nav" id="nav">
-    <button data-view="mese" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h7M8 11h7"/></svg>Il mese</button>
-    <button data-view="ins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Inserisci</button>
-    <button data-view="and"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Andamento</button>
-    <button data-view="cmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg>Confronto</button>
-    <button data-view="pat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Patrimonio</button>
+  <!-- 09/12/2026: barra in basso del design scuro caldo: Home · Movimenti · + · Analisi · Patrimonio -->
+  <nav class="barra-schede" id="nav" aria-label="Sezioni">
+    <button type="button" data-view="home" class="scheda scheda--home"><span data-icona="home"></span>Home</button>
+    <button type="button" data-view="cerca" class="scheda scheda--movimenti"><span data-icona="mov"></span>Movimenti</button>
+    <button type="button" data-view="ins" class="scheda-piu" aria-label="Nuova operazione"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></button>
+    <button type="button" data-view="analisi" class="scheda scheda--analisi"><span data-icona="an"></span>Analisi</button>
+    <button type="button" data-view="pat" class="scheda scheda--patrimonio"><span data-icona="pat"></span>Patrimonio</button>
   </nav>
 
 
@@ -162,8 +165,17 @@
   </div>
 
   <main class="wrap">
+    <!-- ---------- HOME (09/12/2026): il mese in corso, cose da controllare, budget, ultime operazioni ---------- -->
+    <section id="v-home" class="view">
+      <div id="home" class="pagina pagina--con-barra"></div>
+    </section>
+    <!-- ---------- ANALISI (09/12/2026): Andamento e Confronto in cima, gli strumenti come tessere ---------- -->
+    <section id="v-analisi" class="view hidden">
+      <div id="analisi" class="pagina pagina--con-barra"></div>
+    </section>
+
     <!-- ---------- IL MESE (09/12/2026): ogni mese è un capitolo, raccontato con i dati ---------- -->
-    <section id="v-mese" class="view">
+    <section id="v-mese" class="view hidden">
       <div id="mese" class="mese"><div class="note">Caricamento…</div></div>
     </section>
 
@@ -512,6 +524,7 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=45"></script>
+<script src="ds/icone.js?v=1"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>

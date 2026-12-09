@@ -143,7 +143,7 @@ window.addEventListener('offline', () => setNet(false));
 const S = {
   cfg: store.get('init', null),       // conti, categorie, frequenti, suggestions, recent
   stats: store.get('stats', null),    // aggregati, patrimonio, fonte, avvisi
-  view: 'mese', // 09/12/2026: l'app si apre sul racconto del mese
+  view: 'home', // 09/12/2026: l'app si apre sulla Home del design scuro caldo
   meseK: null,  // capitolo (mese) mostrato in Il mese; null = l'ultimo mese concluso
   form: { sign: -1, signTouched: false, conto: null, cat: null, padre: null, busy: false },
   excl: store.get('excl', ['Investimenti', 'FIX', 'Trasferimenti']),
@@ -305,15 +305,28 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
+const TITLES = { home: 'Home', analisi: 'Analisi', mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
   'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', 'an-730': 'Spese per il 730', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
+// 09/12/2026: a quale scheda della barra in basso appartiene ogni vista
+function schedaDi(v) {
+  if (v === 'home' || v === 'mese') return 'home';
+  if (v === 'cerca' || v === 'imp') return 'cerca';
+  if (v === 'ins') return 'ins';
+  if (v === 'analisi' || v === 'and' || v === 'cmp' || v.indexOf('an-') === 0) return v === 'an-cf' || v === 'an-saldo' ? 'pat' : 'analisi';
+  if (v === 'pat' || v === 'cc' || v.indexOf('st') === 0) return 'pat';
+  return null;
+}
 function go(v) {
   S.view = v;
-  document.querySelectorAll('#nav button, .drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  const scheda = schedaDi(v);
+  document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.view === scheda) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  document.querySelectorAll('.drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  document.body.classList.toggle('in-home', v === 'home');
+  const n = nomeUtente(); if (n) $('btnMenu').textContent = n[0];
   const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
-  ['mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
+  ['home', 'analisi', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
@@ -891,9 +904,12 @@ function renderStatsViews() {
   if (!S.stats) {
     ['andKpis', 'cmpKpis', 'patKpis'].forEach(k => fill($(k), [el('div', { class: 'kpi span2', style: 'grid-column:1/-1' }, el('div', { class: 'k' }, 'Caricamento dati…'))]));
     fill($('mese'), [el('div', { class: 'note' }, 'Caricamento del capitolo…')]);
+    if (S.view === 'home') renderHome();
     return;
   }
   chartDefaults();
+  if (S.view === 'home') renderHome();
+  if (S.view === 'analisi') renderAnalisiHub();
   if (S.view === 'mese') renderMese();
   if (S.view === 'and') renderAndamento();
   if (S.view === 'cmp') renderConfronto();
@@ -908,6 +924,132 @@ function kpi(label, value, sub, swatch) {
     el('div', { class: 'k' }, swatch ? el('span', { class: 'sw', style: 'background:' + swatch }) : null, label),
     el('div', { class: 'v' }, value), sub ? el('div', { class: 'dlt' }, sub) : null);
 }
+
+/* ======================= HOME e ANALISI (09/12/2026, design scuro caldo) =======================
+   Le pagine nuove usano solo le classi di ds/ds.css e le icone di ds/icone.js (window.Icone). */
+const svgIco = html => { const sp = el('span', { class: 'ico', 'aria-hidden': 'true', style: 'display:contents' }); sp.innerHTML = html; return sp; };
+const frecciaDs = () => svgIco('<svg class="freccia" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>');
+const tesseraDs = (titolo, corpo, destra, sotto) => el('section', { class: 'tessera' },
+  el('div', { class: 'tessera__testa' }, el('span', { class: 'tessera__titolo' }, titolo), destra || null),
+  sotto ? el('div', { class: 'tessera__sotto' }, sotto) : null, el('div', { class: 'tessera__corpo' }, corpo));
+const linkDs = (testo, vista) => el('a', { class: 'collegamento', href: '#', onclick: e => { e.preventDefault(); go(vista); } }, testo);
+const rigaLinkDs = (distintivo, classe, titolo, sotto, azione) => el('a', { class: 'tessera riga-link', href: '#', onclick: e => { e.preventDefault(); azione(); } },
+  el('span', { class: 'distintivo distintivo--grande ' + classe }, distintivo),
+  el('div', { class: 'riga-link__testi' }, el('div', { class: 'riga-link__titolo' }, titolo), el('div', { class: 'sotto' }, sotto)), frecciaDs());
+const icoCategoria = (...testi) => { const k = window.Icone && Icone.chiaveCategoria(...testi); return k ? svgIco(Icone.categoria(k, 20)) : null; };
+// nome dell'utente per avatar e saluto (dall'accesso, se c'è)
+function nomeUtente() { const u = (($('lockUser') || {}).value || '').trim(); return u ? u[0].toUpperCase() + u.slice(1) : ''; }
+
+function renderHome() {
+  const box = $('home'); if (!box) return;
+  const oggi = new Date(), kOra = mk(oggi.getFullYear(), oggi.getMonth() + 1), nome = nomeUtente();
+  const giorno = oggi.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  const avatar = el('button', { type: 'button', class: 'avatar', 'aria-label': 'Profilo e strumenti', onclick: () => openDrawer(true) }, (nome || 'F')[0]);
+  const cerca = el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Cerca', onclick: () => go('cerca') },
+    svgIco('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>'));
+  const parti = [el('div', { class: 'intestazione' }, avatar,
+    el('div', { class: 'intestazione__testi' }, el('div', { class: 'etichetta' }, giorno[0].toUpperCase() + giorno.slice(1)), el('div', { style: 'font-size:20px;font-weight:900' }, nome ? 'Ciao ' + nome : 'Le tue finanze')), cerca)];
+  if (!S.stats) { parti.push(el('div', { class: 'tessera home-vuota' }, 'Caricamento dei dati…')); fill(box, parti); return; }
+
+  // il mese in corso: speso finora, stima a fine mese e media (dalle operazioni, se già caricate)
+  const tot = totaliMese(filtered()), nomeMeseOra = MESI_LUNGHI[kOra % 12];
+  const P = S.an && S.an.ops && S.an.ops.length ? calcolaProiezione() : null;
+  const speso = P ? P.finora : (tot[kOra] ? tot[kOra].u : 0), giorniMese = new Date(oggi.getFullYear(), oggi.getMonth() + 1, 0).getDate();
+  const stima = P ? P.proiezione : null, media = P && P.mesiMedia ? P.mediaFine : null;
+  const pctBarra = stima ? Math.min(100, speso / stima * 100) : Math.min(100, oggi.getDate() / giorniMese * 100);
+  parti.push(el('section', { class: 'tessera' },
+    el('div', { class: 'tessera__testa', style: 'align-items:center' }, el('span', { class: 'etichetta' }, nomeMeseOra + ' finora'), el('span', { class: 'pillola' }, 'giorno ' + oggi.getDate() + ' di ' + giorniMese)),
+    el('div', { class: 'cifra cifra--grande', style: 'margin-top:2px' }, speso ? '−' + eur0(speso) : eur0(0)),
+    el('div', { class: 'etichetta', style: 'font-size:13px' }, 'uscite', stima !== null ? [' · stima a fine mese ', el('span', { class: 't-testo' }, eur0(stima))] : '', media !== null ? ' · media ' + eur0(media) : ''),
+    el('div', { class: 'barra barra--alta barra--giallo', style: 'margin-top:10px' }, el('span', { style: 'width:' + pctBarra.toFixed(1) + '%' })),
+    el('div', { class: 'scala' }, el('span', null, 'speso'), el('span', null, stima !== null ? 'stima' : 'fine mese'))));
+
+  // cose da controllare (Salute dei dati), solo quelle non ignorate
+  if (S.an && S.an.ops && S.an.ops.length > 0 && S.an.ops[0].length > 6) {
+    try {
+      const ign = (S.an.imp && S.an.imp.ignora) || {};
+      const att = controlliOperazioni().map(c => ({ t: c.titolo, n: c.voci.filter(v => !ign[v.key]).length })).filter(c => c.n);
+      const n = att.reduce((t, c) => t + c.n, 0);
+      if (n) parti.push(rigaLinkDs(String(n), 'distintivo--rosso', n === 1 ? '1 cosa da controllare' : n + ' cose da controllare',
+        att.slice(0, 3).map(c => c.n + ' ' + c.t.toLowerCase()).join(' · '), () => go('sd')));
+    } catch (e) { /* i controlli restano disponibili dal profilo */ }
+  }
+  // il mese appena concluso
+  const prec = tot[kOra - 1];
+  if (prec && (prec.e || prec.u)) {
+    const r = prec.e - prec.u;
+    parti.push(rigaLinkDs(r >= 0 ? '!!' : '?!', r >= 0 ? 'distintivo--teal' : 'distintivo--giallo', MESI_LUNGHI[(kOra - 1) % 12] + ': ' + signed(r),
+      'entrate ' + eur0(prec.e) + ' · uscite ' + eur0(prec.u), () => go('and')));
+  }
+  // budget del mese: le tre categorie più vicine al tetto
+  const bud = S.an && S.an.imp && S.an.imp.budget || {};
+  if (S.an && Object.keys(bud).length) {
+    const spesoCat = {};
+    anOps().filter(o => o.k === kOra && o.imp < 0 && spesa(o)).forEach(o => { spesoCat[o.pad] = (spesoCat[o.pad] || 0) - o.imp; });
+    const righe = Object.keys(bud).filter(p => bud[p] > 0).map(p => ({ p, s: spesoCat[p] || 0, b: bud[p] })).sort((a, b) => b.s / b.b - a.s / a.b).slice(0, 3);
+    parti.push(tesseraDs('Budget di ' + nomeMeseOra.toLowerCase(), righe.map(x => {
+      const pct = x.s / x.b * 100, col = pct > 100 ? 'rosso' : pct >= 80 ? 'giallo' : 'verde';
+      return el('div', { class: 'riga-budget' }, el('span', { class: 'riga-budget__nome' }, icoCategoria(x.p), x.p),
+        el('div', { class: 'barra barra--' + col }, el('span', { style: 'width:' + Math.min(100, pct).toFixed(1) + '%' })),
+        el('span', { class: 'riga-budget__valore' }, Math.round(x.s) + ' / ' + Math.round(x.b)));
+    }), linkDs('Tutti', 'an-budget')));
+  }
+  // ultime operazioni (comprese quelle in coda)
+  if (S.cfg) {
+    const ult = conCoda(S.cfg.recent || []).slice(0, 3);
+    parti.push(tesseraDs('Ultime operazioni', ult.length ? ult.map(r => el('div', { class: 'voce', style: 'cursor:pointer', onclick: () => startEdit(r) },
+      el('span', { class: 'icona-tessera icona-tessera--piccola' }, icoCategoria(r.cat, r.padre, r.desc)),
+      el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, r.desc || r.cat), el('div', { class: 'voce__sotto' }, (r.attesa ? r.attesa + ' · ' : '') + r.data + ' · ' + r.cat + ' · ' + r.conto)),
+      el('span', { class: 'voce__valore' + (r.importo > 0 ? ' t-verde' : '') }, (r.importo > 0 ? '+' : '') + eur(r.importo)))) : [el('div', { class: 'home-vuota' }, 'Nessuna operazione')],
+      linkDs('Movimenti', 'cerca')));
+  }
+  const last = store.get('lastSync', null), on = netOnline && navigator.onLine;
+  parti.push(el('div', { class: 'stato-sync' }, el('span', { class: 'pallino', style: on ? '' : 'background:var(--muto)' }),
+    (on ? 'Online' : 'Offline') + (last ? ' · sincronizzato alle ' + new Date(last).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : '')));
+  fill(box, parti);
+  // le operazioni servono a stima, controlli e budget: se mancano o sono vecchie le carico e ridisegno
+  if (!S.an || Date.now() - (S.an.ts || 0) > 3 * 60e3) caricaOperazioni(false).then(() => { if (S.view === 'home') renderHome(); }).catch(() => {});
+}
+
+function renderAnalisiHub() {
+  const box = $('analisi'); if (!box || !S.stats) return;
+  const tot = totaliMese(filtered()), ora = new Date(), kOra = mk(ora.getFullYear(), ora.getMonth() + 1);
+  const mesi = Array.from({ length: 12 }, (_, i) => kOra - 12 + i), dati = mesi.map(k => tot[k] || { e: 0, u: 0 });
+  const E = dati.reduce((t, m) => t + m.e, 0), U = dati.reduce((t, m) => t + m.u, 0);
+  const ris = dati.map(m => m.e - m.u), maxR = Math.max(1, ...ris.map(Math.abs));
+  const ord = ris.slice().sort((a, b) => a - b), mediana = ord[6] || 0;
+  const w = 300, h = 90, bw = (w - 10) / 12;
+  let barre = '';
+  ris.forEach((r, i) => { const hh = Math.max(2, Math.abs(r) / maxR * (h - 24)), x = 5 + i * bw + bw * .15;
+    barre += '<rect x="' + x.toFixed(1) + '" y="' + (r >= 0 ? h - 18 - hh : h - 18).toFixed(1) + '" width="' + (bw * .7).toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="3" style="fill:var(--' + (r < 0 ? 'rosso' : r > mediana * 1.5 && r > 0 ? 'giallo' : 'verde') + ')"/>' +
+      '<text x="' + (x + bw * .35).toFixed(1) + '" y="' + (h - 4) + '" text-anchor="middle">' + MESI[mesi[i] % 12][0] + '</text>'; });
+  const grafico = svgIco('<svg class="grafico" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="Risparmio mensile negli ultimi 12 mesi">' + barre + '</svg>');
+  const val = (l, v, c) => el('div', null, el('div', { class: 'etichetta' }, l), el('div', { style: 'font-size:17px;font-weight:900', class: c || '' }, v));
+  const andamento = el('a', { class: 'tessera', href: '#', onclick: e => { e.preventDefault(); go('and'); } },
+    el('div', { class: 'tessera__testa', style: 'align-items:center' }, el('span', { class: 'tessera__titolo' }, 'Andamento'), frecciaDs()),
+    el('div', { style: 'display:flex;gap:16px;margin:6px 0 8px' }, val('Entrate', eur0(E), 't-verde'), val('Uscite', eur0(U), 't-arancio'), val('Tasso', E ? ((E - U) / E * 100).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + '%' : '—')), grafico);
+  const a = tot[kOra - 1] || { u: 0 }, b = tot[kOra - 2] || { u: 0 }, d = a.u - b.u;
+  const confronto = rigaLinkDs('▲', 'distintivo--giallo', 'Confronto periodi',
+    MESI_LUNGHI[(kOra - 1) % 12] + ' vs ' + MESI_LUNGHI[(kOra - 2) % 12].toLowerCase() + ': uscite ' + signed(d) + (b.u ? ' (' + pct(d / b.u * 100, 1) + ')' : ''), () => go('cmp'));
+  const strumento = (k, t, sotto, vista) => el('a', { class: 'strumento', href: '#', onclick: e => { e.preventDefault(); go(vista); } },
+    svgIco(Icone.strumento(k, 32)), el('div', null, el('div', { class: 'strumento__titolo' }, t), el('div', { class: 'strumento__sotto' }, sotto)));
+  fill(box, [el('div', { class: 'etichetta' }, 'Ultimi 12 mesi'), andamento, confronto,
+    el('div', { class: 'sezione' }, 'Spese'),
+    el('div', { class: 'griglia' }, strumento('budget', 'Budget', 'Tetto mensile per categoria', 'an-budget'), strumento('proj', 'Proiezione del mese', 'Stima delle spese a fine mese', 'an-proj'),
+      strumento('fisse', 'Fisse e variabili', 'Quanto costa vivere ogni mese', 'an-fisse'), strumento('ric', 'Ricorrenti', 'Abbonamenti e spese che si ripetono', 'an-ric'),
+      strumento('ancat', 'Una categoria', 'Segui una voce nel tempo', 'an-cat'), strumento('cf', 'Cash flow per conto', 'Entrate e uscite di un conto', 'an-cf')),
+    el('div', { class: 'sezione' }, 'Nel tempo'),
+    el('div', { class: 'griglia' }, strumento('yoy', 'Anno su anno', 'Dall\'inizio dell\'anno contro l\'anno prima', 'an-yoy'), strumento('stag', 'Stagionalità', 'I mesi in cui spendi di più', 'an-stag'),
+      strumento('tasso', 'Tasso di risparmio', 'Percentuale mese per mese', 'an-tasso'), strumento('730', 'Spese per il 730', 'Spese detraibili dell\'anno', 'an-730'))]);
+}
+// icone della barra in basso e iniziale dell'avatar
+function preparaBarra() {
+  if (!window.Icone) return;
+  document.querySelectorAll('#nav [data-icona]').forEach(sp => { sp.innerHTML = Icone.scheda(sp.dataset.icona); });
+  const n = nomeUtente(); $('btnMenu').textContent = (n || 'F')[0];
+  const b = document.querySelector('#nav [data-view="' + schedaDi(S.view) + '"]'); if (b) b.setAttribute('aria-current', 'page');
+}
+preparaBarra();
 
 /* ======================= IL MESE (09/12/2026) =======================
    Ogni mese è un capitolo: titolo, illustrazione della stagione, due righe di racconto e le voci
@@ -2744,6 +2886,21 @@ function an730() {
 }
 
 /* 10 ─ Proiezione del mese ────────────────────────────────────────── */
+// 09/12/2026: il calcolo della proiezione serve anche alla Home
+function calcolaProiezione() {
+  const ops = anOps(), oggi = anOggi();
+  const usc = ops.filter(o => o.imp < 0 && spesa(o));
+  const giorniMese = new Date(oggi.y, oggi.m, 0).getDate();
+  const perGiorno = (k, n) => { const a = Array(n).fill(0); usc.filter(o => o.k === k).forEach(o => { a[Math.min(o.g, n) - 1] -= o.imp; }); return a; };
+  const cumula = a => a.reduce((r, x, i) => (r.push((r[i - 1] || 0) + x), r), []);
+  const questo = cumula(perGiorno(oggi.k, giorniMese));
+  const prec = Array.from({ length: 6 }, (_, i) => oggi.k - 1 - i).filter(k => usc.some(o => o.k === k));
+  const curve = prec.map(k => { const n = new Date(Math.floor(k / 12), k % 12 + 1, 0).getDate(); const c = cumula(perGiorno(k, n)); return Array.from({ length: giorniMese }, (_, i) => c[Math.min(i, n - 1)]); });
+  const media = Array.from({ length: giorniMese }, (_, i) => curve.length ? curve.reduce((t, c) => t + c[i], 0) / curve.length : 0);
+  const finora = questo[oggi.g - 1], mediaOggi = media[oggi.g - 1];
+  const proiezione = curve.length ? finora + Math.max(0, media[giorniMese - 1] - mediaOggi) : finora / oggi.g * giorniMese;
+  return { oggi, giorniMese, finora, proiezione, mediaFine: media[giorniMese - 1], mesiMedia: prec.length };
+}
 function anProiezione() {
   const ops = anOps(), oggi = anOggi();
   const usc = ops.filter(o => o.imp < 0 && spesa(o));

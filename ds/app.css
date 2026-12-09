@@ -1,0 +1,51 @@
+/* 09/12/2026: ponte fra le viste esistenti (styles.css) e il design system scuro caldo (ds.css).
+   Le variabili vecchie prendono i valori dei nuovi token, così le schermate non ancora rifatte
+   hanno già i colori e il font giusti; le regole sotto tolgono lo stile Capitoli. */
+:root:not(#_){
+  --bg:var(--fondo);--card:var(--tessera);--text:var(--testo);--muted:var(--muto);--line:var(--traccia);--chip:var(--incavo);
+  --accent:var(--verde);--accent-ink:var(--verde-inchiostro);
+  --s1:var(--blu);--s2:var(--arancio);--s3:var(--teal);--neg:var(--rosso);--in:var(--verde);--cmpB:var(--giallo);
+  --grid:var(--traccia);--shadow:none;--radius:18px;
+  --p-blu:var(--blu-tenue);--p-arancio:var(--arancio-tenue);--p-salvia:var(--verde-tenue);--p-salvia2:var(--verde);--p-giallo:var(--giallo-tenue);--p-luna:var(--testo);--p-ink:var(--testo);
+  --btn-out:var(--arancio);--btn-in:var(--verde);
+  --serif:"Inter",system-ui,sans-serif;
+}
+body.ds{font-size:15px;line-height:1.35;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+
+/* intestazione delle viste (la Home ha la sua) */
+.top{background:var(--fondo);padding:14px 16px 10px;padding-top:max(14px,env(safe-area-inset-top));gap:12px}
+.top h1{font-family:Inter,system-ui,sans-serif;font-size:26px;font-weight:900;letter-spacing:-.02em}
+.top .avatar{border:0;cursor:pointer;font-family:inherit}
+.icon-btn{width:44px;height:44px;border:0;border-radius:14px;background:var(--tessera);box-shadow:0 3px 0 var(--bordo)}
+.icon-btn svg{width:20px;height:20px}
+body.in-home .top{display:none}
+
+/* barra in basso: icone dal set del design */
+.barra-schede .scheda{border:0;background:transparent;font-family:inherit;cursor:pointer;padding:0}
+.barra-schede .scheda-piu{font-family:inherit;padding:0}
+.barra-schede .scheda span{display:block;height:24px}
+@media (min-width:900px){.barra-schede{max-width:560px;left:50%;transform:translateX(-50%);border-radius:22px 22px 0 0}}
+
+/* tolgo lo stile Capitoli dalle viste esistenti: niente grazie, tessere con il bordo 3D */
+.ct,.setup h2,.lock h2,.kpi .v,.amount input,.amount span,.frase,.carta .t{font-family:Inter,system-ui,sans-serif}
+.ct{font-size:16px;font-weight:900}
+.kpi{border:0;background:var(--tessera);box-shadow:0 5px 0 var(--bordo);border-radius:18px}
+.kpi .v{font-size:21px;font-weight:900}
+.card{border:0;box-shadow:0 5px 0 var(--bordo);border-radius:18px}
+.btn{border-radius:16px;font-weight:900;background:var(--verde);color:var(--verde-inchiostro);box-shadow:0 5px 0 var(--verde-bordo);border:0}
+.btn.ghost{background:var(--tessera);color:var(--testo);box-shadow:0 5px 0 var(--bordo)}
+.chip{background:var(--tessera);border:0;box-shadow:0 3px 0 var(--bordo);font-weight:700}
+.chip.on{background:var(--verde-tenue);border:2px solid var(--verde);color:var(--testo);font-weight:800}
+.seg{background:var(--incavo);border:0;border-radius:16px}
+.seg button.on{background:var(--verde);color:var(--verde-inchiostro);box-shadow:0 3px 0 var(--verde-bordo);font-weight:900}
+.f{background:var(--incavo);border:0;border-radius:12px;font-weight:700}
+.link{text-decoration:none;color:var(--verde);font-weight:800}
+#v-ins.mode-out :is(#freq,#padri,#figli,#conti,#catSugg) .chip.on{background:var(--arancio-tenue);border-color:var(--arancio);color:var(--testo)}
+#v-ins.mode-in :is(#freq,#padri,#figli,#conti,#catSugg) .chip.on{background:var(--verde-tenue);border-color:var(--verde);color:var(--testo)}
+.frase .tk{box-shadow:none;background:var(--incavo)}
+.frase .tk.cat{background:var(--arancio-tenue);color:var(--testo)}
+
+/* Home e Analisi: le pagine nuove usano solo le classi di ds.css */
+#v-home .pagina,#v-analisi .pagina{padding-top:max(18px,env(safe-area-inset-top))}
+#v-analisi .pagina{padding-top:4px}
+.home-vuota{font-size:13px;font-weight:600;color:var(--muto)}

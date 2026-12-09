@@ -4,7 +4,8 @@
 @font-face{font-family:"Inter";src:url(../vendor/fonts/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
 
 /* ---------- Token: tema scuro ---------- */
-:root,[data-tema="scuro"]{
+/* il tema si sceglie con data-tema (catalogo) o data-theme="light|dark" (app, impostato da Impostazioni) */
+:root,[data-tema="scuro"],[data-theme="dark"]{
   color-scheme:dark;
   --fondo:#262522;--tessera:#312F2C;--bordo:#1C1B19;--incavo:#1E1D1B;--traccia:#45423D;--spento:#5A5650;
   --testo:#F4F3F0;--muto:#A8A39B;--muto-2:#8C877F;--nota:#D6D2CA;--fonte:#7A756D;--su-chiaro:#262522;
@@ -21,7 +22,7 @@
   --arancio-chiaro:#F3A86B;--rosso-chiaro:#F3A08F;--ico-scuro:#1E1D1B;--pomello:#F4F3F0;--schede-fondo:#1E1D1B;--schede-ombra:none;--avviso-tasto:#262522;--avviso-tasto-testo:#F2C14E;--avatar-testo:#262522;
 }
 /* ---------- Token: tema chiaro ---------- */
-[data-tema="chiaro"]{
+[data-tema="chiaro"],[data-theme="light"]{
   color-scheme:light;
   --fondo:#F7F5F0;--tessera:#FFFFFF;--bordo:#E2DDD3;--incavo:#F1EEE8;--traccia:#E8E3DA;--spento:#BDB6AA;
   --testo:#2A2824;--muto:#7A746B;--muto-2:#8F897F;--nota:#4A463F;--fonte:#8F897F;--su-chiaro:#2A2824;
@@ -37,7 +38,7 @@
   --arancio-chiaro:#E98B47;--rosso-chiaro:#E8735F;--ico-scuro:#3A3733;--pomello:#FFFFFF;--schede-fondo:#FFFFFF;--schede-ombra:0 -1px 0 #E2DDD3;--avviso-tasto:#FFFFFF;--avviso-tasto-testo:#B07F14;--avatar-testo:#FFFFFF;
 }
 @media (prefers-color-scheme:light){
-  :root:not([data-tema="scuro"]){
+  :root:not([data-tema="scuro"]):not([data-theme="dark"]){
     color-scheme:light;
     --fondo:#F7F5F0;--tessera:#FFFFFF;--bordo:#E2DDD3;--incavo:#F1EEE8;--traccia:#E8E3DA;--spento:#BDB6AA;
     --testo:#2A2824;--muto:#7A746B;--muto-2:#8F897F;--nota:#4A463F;--fonte:#8F897F;--su-chiaro:#2A2824;
