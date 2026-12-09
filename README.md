@@ -20,6 +20,55 @@ nell'editor Apps Script del foglio, non qui.
 
 Sito Attivo
 
+## Come installare l'app
+
+Ci sono due modi. Funzionano con gli stessi dati, perché i dati stanno sempre nel tuo foglio Google.
+- **Dal sito (PWA)**: si installa dal browser in pochi secondi, su qualsiasi sistema, e si aggiorna da sola.
+- **App nativa (Tauri)**: un file da scaricare e installare, che tiene i dati cifrati sul dispositivo
+  e su Android si sblocca con l'impronta.
+
+Al primo avvio, in tutti e due i casi, l'app chiede l'indirizzo dell'App web di Apps Script e la chiave
+(creata con `creaChiave()` nel foglio), poi una password per aprire l'app.
+
+### Android
+- **PWA**: apri il sito con Chrome, tocca il menu ⋮ e scegli **Installa app** (o **Aggiungi a schermata Home**).
+- **APK**: nella pagina **Actions** del repository apri l'ultima esecuzione riuscita di **App**, scarica
+  l'artefatto `finanze-android-debug`, estrai lo zip e apri il file `.apk` sul telefono. La prima volta Android
+  chiede di consentire l'installazione da quella app (Impostazioni › App › accesso speciale › Installa app sconosciute).
+  È una versione di prova firmata con la chiave di debug: per aggiornarla installa il nuovo APK sopra il vecchio.
+
+### iPhone e iPad (iOS / iPadOS)
+- **PWA**: apri il sito con **Safari**, tocca **Condividi** (il quadrato con la freccia) e scegli
+  **Aggiungi alla schermata Home**. Si apre a tutto schermo come un'app.
+- L'app nativa per iOS non c'è ancora: servono un Mac con Xcode e un account Apple Developer
+  (`npm run tauri ios init` e `npm run tauri ios build`).
+
+### Windows
+- **PWA**: apri il sito con Edge o Chrome e clicca l'icona **Installa** nella barra degli indirizzi
+  (oppure menu › App › Installa questo sito come app).
+- **Installatore**: nella pagina **Actions** avvia **App** con **Run workflow** spuntando
+  *Crea anche gli installatori*; a fine esecuzione scarica `finanze-Windows` e apri il file `.msi`
+  (o il `-setup.exe`). L'installatore non è firmato: se compare *Windows ha protetto il PC*,
+  clicca **Ulteriori informazioni** e poi **Esegui comunque**.
+
+### macOS
+- **PWA**: con Safari (macOS 14 o successivo) menu **File › Aggiungi al Dock**; con Chrome o Edge
+  l'icona **Installa** nella barra degli indirizzi.
+- **Installatore**: come per Windows, scarica `finanze-macOS`, apri il `.dmg` e trascina **Finanze**
+  in **Applicazioni**. L'app non è firmata da Apple: la prima volta fai clic destro sull'app › **Apri**,
+  oppure vai in Impostazioni di Sistema › Privacy e sicurezza › **Apri comunque**.
+
+### Linux
+- **PWA**: con Chrome, Chromium o Edge, icona **Installa** nella barra degli indirizzi (Firefox non installa le PWA).
+- **Installatore**: scarica `finanze-Linux` dalla pagina **Actions** (come per Windows).
+  - Debian/Ubuntu: `sudo apt install ./Finanze_*.deb`
+  - Qualsiasi distribuzione: `chmod +x Finanze_*.AppImage` e poi `./Finanze_*.AppImage`
+  - Serve WebKitGTK 4.1 (già presente su Ubuntu 22.04 e successive).
+
+### Compilare da soli
+Per creare gli installatori sul proprio computer invece che con GitHub Actions vedi la sezione
+[App per telefono e computer (Tauri)](#app-per-telefono-e-computer-tauri) qui sotto.
+
 ## App per telefono e computer (Tauri)
 Dal 09/12/2026 la stessa interfaccia gira anche come app nativa con [Tauri 2](https://v2.tauri.app):
 la finestra mostra i file del sito, copiati in `dist/` da `scripts/copia-web.mjs`. Il codice Rust è in `src-tauri/`.
