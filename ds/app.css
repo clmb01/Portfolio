@@ -82,3 +82,22 @@ body.senza-barra{padding-bottom:0}
 .rap-scelta .voce__testi{display:flex;flex-direction:column}
 .rap-scelta[aria-pressed="true"]{background:var(--verde-tenue);box-shadow:0 0 0 2px var(--verde) inset,0 5px 0 var(--bordo)}
 #rapDesc{height:54px;font-size:18px;font-weight:800;border:2px solid var(--verde);border-radius:14px}
+
+/* Patrimonio e Profilo (09/12/2026) */
+#v-pat .pagina,#v-profilo .pagina{padding-top:max(18px,env(safe-area-inset-top))}
+.segmenti--teal button[aria-pressed="true"]{background:var(--teal);box-shadow:0 3px 0 var(--teal-scuro);color:var(--ico-buco)}
+.pat-divisione{display:flex;height:14px;border-radius:999px;overflow:hidden;gap:3px}
+.sezione-pat{text-transform:uppercase;letter-spacing:.04em;padding-top:4px}
+.sezione-pat span:last-child{text-transform:none;letter-spacing:0;font-weight:700}
+#pat a.voce{text-decoration:none;color:inherit}
+#pat .voce .freccia,#pat .riga-link .freccia{color:var(--muto)}
+.tabella td{font-variant-numeric:tabular-nums}
+.riga-profilo{display:flex;align-items:center;gap:12px;padding:10px 0;text-decoration:none;color:inherit}
+.riga-profilo+.riga-profilo,#profPwd+.riga-profilo{border-top:1px solid var(--traccia)}
+.riga-profilo__testi{flex:1;min-width:0}
+.riga-profilo__testi .voce__titolo{white-space:normal}
+.riga-profilo .freccia{color:var(--muto)}
+.avatar--grande{width:56px;height:56px;font-size:24px}
+#profPwd .acc-pwd{display:flex;flex-direction:column;gap:8px;padding:0 0 12px}
+#profPwd .acc-pwd .f{height:46px}
+.interruttore:disabled{opacity:.4}

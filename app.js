@@ -151,7 +151,7 @@ const S = {
   andCat: null,
   cmp: store.get('cmp', null),
   cmpType: 'uscite', cmpLevel: 'padre',
-  patRange: 0,
+  patRange: store.get('patRange', 24),
   charts: {}
 };
 let padreOf = {};
@@ -163,6 +163,7 @@ if (!store.get('exclTrasf', false)) {
 
 /* ======================= Avvio & setup ======================= */
 function showSetup(editing) {
+  if ($('pwdForm').parentNode !== $('accBox')) $('accBox').appendChild($('pwdForm'));
   $('app').classList.add('hidden');
   $('setup').classList.remove('hidden');
   const c = store.get('cfg', null);
@@ -305,7 +306,7 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { home: 'Home', analisi: 'Analisi', mov: 'Movimenti', rapido: 'Nuova operazione', mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
+const TITLES = { profilo: 'Profilo', home: 'Home', analisi: 'Analisi', mov: 'Movimenti', rapido: 'Nuova operazione', mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
   'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', 'an-730': 'Spese per il 730', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => b.dataset.view === 'rapido' ? nuovoRapido() : go(b.dataset.view));
@@ -323,12 +324,12 @@ function go(v) {
   const scheda = schedaDi(v);
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.view === scheda) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.querySelectorAll('.drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  document.body.classList.toggle('in-home', v === 'home' || v === 'mov' || v === 'rapido'); // pagine con la propria intestazione
-  document.body.classList.toggle('senza-barra', v === 'rapido');
+  document.body.classList.toggle('in-home', v === 'home' || v === 'mov' || v === 'rapido' || v === 'pat' || v === 'profilo'); // pagine con la propria intestazione
+  document.body.classList.toggle('senza-barra', v === 'rapido' || v === 'profilo');
   if (v !== 'mov' && S.elim) confermaEliminazione(); // uscendo da Movimenti l'eliminazione parte subito
   const n = nomeUtente(); if (n) $('btnMenu').textContent = n[0];
   const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
-  ['home', 'analisi', 'mov', 'rapido', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
+  ['home', 'analisi', 'mov', 'rapido', 'profilo', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
@@ -343,8 +344,9 @@ function go(v) {
   if (v === 'sd') loadSalute(false);
   if (v === 'mov') apriMovimenti();
   else if (v === 'rapido') renderRapido();
+  else if (v === 'profilo') renderProfilo();
   if (v === 'cerca') { loadCerca(false); setTimeout(() => { const q = $('cerQ'); if (q && matchMedia('(min-width:900px)').matches) q.focus(); }, 50); }
-  else if (v !== 'ins' && v !== 'mov' && v !== 'rapido') renderStatsViews();
+  else if (v !== 'ins' && v !== 'mov' && v !== 'rapido' && v !== 'profilo') renderStatsViews();
   window.scrollTo(0, 0);
 }
 
@@ -359,7 +361,7 @@ function openDrawer(open) {
   if (open) renderNet();
   if (open) { const f = d.querySelector('.drawer-item'); if (f) f.focus(); }
 }
-$('btnMenu').onclick = () => openDrawer(true);
+$('btnMenu').onclick = () => apriProfilo(); // 09/12/2026: l'avatar apre il Profilo (il menu laterale non si usa più)
 $('drawerBackdrop').onclick = () => openDrawer(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') openDrawer(false); });
 document.querySelectorAll('.drawer-item[data-view]').forEach(b => b.onclick = () => { openDrawer(false); go(b.dataset.view); });
@@ -909,9 +911,10 @@ const ttEur = { callbacks: { label: c => ' ' + c.dataset.label + ': ' + eur(c.pa
 
 function renderStatsViews() {
   if (!S.stats) {
-    ['andKpis', 'cmpKpis', 'patKpis'].forEach(k => fill($(k), [el('div', { class: 'kpi span2', style: 'grid-column:1/-1' }, el('div', { class: 'k' }, 'Caricamento dati…'))]));
+    ['andKpis', 'cmpKpis'].forEach(k => fill($(k), [el('div', { class: 'kpi span2', style: 'grid-column:1/-1' }, el('div', { class: 'k' }, 'Caricamento dati…'))]));
     fill($('mese'), [el('div', { class: 'note' }, 'Caricamento del capitolo…')]);
     if (S.view === 'home') renderHome();
+    if (S.view === 'pat') renderPatrimonio();
     return;
   }
   chartDefaults();
@@ -951,7 +954,7 @@ function renderHome() {
   const box = $('home'); if (!box) return;
   const oggi = new Date(), kOra = mk(oggi.getFullYear(), oggi.getMonth() + 1), nome = nomeUtente();
   const giorno = oggi.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
-  const avatar = el('button', { type: 'button', class: 'avatar', 'aria-label': 'Profilo e strumenti', onclick: () => openDrawer(true) }, (nome || 'F')[0]);
+  const avatar = el('button', { type: 'button', class: 'avatar', 'aria-label': 'Profilo e strumenti', onclick: () => apriProfilo() }, (nome || 'F')[0]);
   const cerca = el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Cerca', onclick: () => { go('mov'); setTimeout(() => { const q = $('movQ'); if (q) q.focus(); }, 50); } },
     svgIco('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>'));
   const parti = [el('div', { class: 'intestazione' }, avatar,
@@ -1426,6 +1429,98 @@ async function salvaRapido() {
   go(R.da || 'home');
 }
 
+/* ======================= PROFILO (09/12/2026) =======================
+   Si apre dall'avatar e prende il posto del menu laterale: dati, sicurezza, aspetto, backup, collegamento. */
+S.prof = { backup: null };
+function rigaProfilo(icona, titolo, sotto, azione, destra) {
+  const r = el(azione ? 'a' : 'div', { class: 'riga-profilo', href: azione ? '#' : null, onclick: azione ? e => { e.preventDefault(); azione(); } : null },
+    window.Icone && icona ? svgIco(Icone.strumento(icona, 28)) : null,
+    el('div', { class: 'riga-profilo__testi' }, el('div', { class: 'voce__titolo' }, titolo), sotto ? el('div', { class: 'voce__sotto' }, sotto) : null),
+    destra !== undefined ? destra : frecciaDs());
+  return r;
+}
+async function renderProfilo() {
+  const box = $('profilo'); if (!box) return;
+  if (box.contains($('pwdForm'))) $('accBox').appendChild($('pwdForm')); // il modulo password torna al suo posto prima di ridisegnare
+  const nome = nomeUtente(), a = accLocale(), cfg = store.get('cfg', null);
+  const last = store.get('lastSync', null), on = netOnline && navigator.onLine;
+  const ign = (S.an && S.an.imp && S.an.imp.ignora) || {};
+  let nCtrl = 0;
+  try { if (S.an && S.an.ops && S.an.ops.length && S.an.ops[0].length > 6) nCtrl = controlliOperazioni().reduce((t, c) => t + c.voci.filter(v => !ign[v.key]).length, 0); } catch (e) { /* controlli non disponibili */ }
+  const nCat = S.cfg ? S.cfg.categorie.length : 0, nSub = S.cfg ? S.cfg.categorie.reduce((t, c) => t + c.figli.length, 0) : 0;
+  const tema = store.get('theme', 'auto');
+  const sezione = t => el('div', { class: 'sezione' }, t);
+  const gruppo = righe => el('section', { class: 'tessera tessera--stretta' }, righe.filter(Boolean));
+  const bioOk = a ? await bioDisponibile() : false;
+  const interruttore = el('button', { type: 'button', class: 'interruttore', role: 'switch', 'aria-checked': a && a.bio ? 'true' : 'false', 'aria-label': 'Sblocco con l\'impronta',
+    disabled: a && (a.bio || bioOk) ? null : '', onclick: async () => {
+      if (a.bio) {
+        if (NELL_APP) try { await invoke('archivio_impronta', { attiva: false }); } catch (e) { toast('Errore: ' + e, true); return; }
+        store.set('auth', Object.assign({}, a, { bio: null, bioNo: true })); toast('Impronta disattivata');
+      } else { try { await attivaImpronta(); toast('Impronta attivata'); } catch (e) { toast('Impronta non attivata', true); } }
+      renderProfilo();
+    } });
+  const esci = el('button', { type: 'button', class: 'bottone-piccolo bottone-piccolo--rosso' }, 'Esci');
+  esci.onclick = async () => {
+    if (!confirmTwice(esci, 'Sicuro?')) return;
+    try { await api('logoutTutti'); } catch (e) { toast('Errore: ' + e.message, true); return; }
+    store.del('tok'); accessoOk = false; go('home'); mostraBlocco('accedi', 'Sei uscito da tutti i dispositivi: entra di nuovo con la password.');
+  };
+  const bk = S.prof.backup;
+  const bkSotto = !bk ? 'Caricamento…' : bk.errore ? bk.errore
+    : (bk.automatico ? 'Ogni ' + (GIORNI_IT[bk.giorno] || bk.giorno) + ' alle ' + bk.ora + ':00' : 'Automatico non attivo') +
+      ' · ultimo ' + (bk.ultimo ? fmtDataOra(Date.parse(bk.ultimo.quando)) : 'mai') + (bk.daTenere ? ' · ' + bk.daTenere + ' copie' : '');
+  const fondo = (S.cfg && S.cfg.utente) || nome;
+  fill(box, [
+    el('div', { class: 'intestazione' }, el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Indietro', onclick: () => go(S.profDa || 'home') }, svgIco(indietroSvg)),
+      el('div', { class: 'intestazione__testi' }, el('h1', null, 'Profilo'))),
+    el('section', { class: 'tessera' }, el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:14px' },
+      el('span', { class: 'avatar avatar--grande' }, (nome || 'F')[0]),
+      el('div', { style: 'flex:1;min-width:0' }, el('div', { style: 'font-size:18px;font-weight:900' }, (a && a.utente) || fondo || 'Finanze'),
+        el('div', { class: 'stato-sync' }, el('span', { class: 'pallino', style: on ? '' : 'background:var(--muto)' }),
+          (on ? 'Online' : 'Offline') + (last ? ' · sincronizzato alle ' + new Date(last).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : ''))))),
+    sezione('Dati'),
+    gruppo([
+      rigaProfilo('cat', 'Categorie', nCat ? nCat + ' padri · ' + nSub + ' sottocategorie' : 'Padri, sottocategorie e nuove voci', () => go('cat')),
+      rigaProfilo('ctrl', 'Controlli', 'Salute dei dati e quadratura giroconti', () => go('sd'), nCtrl ? el('span', { class: 'distintivo distintivo--rosso' }, String(nCtrl)) : undefined),
+      rigaProfilo('imp', 'Importa movimenti', 'Da estratto conto .xlsx', () => go('imp')),
+      rigaProfilo('cc', 'Conti correnti', 'IBAN, ultima operazione e ultimo import', () => go('cc'))]),
+    sezione('Sicurezza'),
+    a ? gruppo([
+      rigaProfilo('lock', 'Cambia password', 'Almeno ' + PWD_MIN + ' caratteri', () => { const f = $('pwdForm'); $('profPwd').appendChild(f); f.classList.toggle('hidden'); if (!f.classList.contains('hidden')) $('pwdOld').focus(); }),
+      el('div', { id: 'profPwd' }),
+      rigaProfilo('finger', 'Sblocco con l\'impronta', a.bio ? 'Attivo su questo dispositivo' : bioOk ? 'Non attivo' : 'Non disponibile su questo dispositivo', null, interruttore),
+      rigaProfilo('lock', 'Blocca ora', 'Si blocca da solo dopo 5 minuti in background', () => blocca()),
+      rigaProfilo('logout', 'Esci da tutti i dispositivi', 'Chiede conferma due volte', null, esci)])
+      : gruppo([rigaProfilo('lock', 'Accesso non attivo', 'Aggiorna Code.gs e riapri l\'app per creare utente e password', null, null)]),
+    sezione('Aspetto'),
+    el('div', { class: 'segmenti segmenti--viola' }, [['auto', 'Automatico'], ['light', 'Chiaro'], ['dark', 'Scuro']].map(([v, t]) =>
+      el('button', { type: 'button', 'aria-pressed': tema === v ? 'true' : 'false', onclick: () => { applyTheme(v, true); renderProfilo(); } }, t))),
+    sezione('Backup'),
+    gruppo([rigaProfilo('cloud', 'Backup automatico', bkSotto, null, null),
+      el('div', { class: 'fila', style: 'padding:0 0 12px' },
+        el('button', { type: 'button', class: 'bottone-piccolo', id: 'profBk', onclick: backupOraProfilo }, 'Fai un backup ora'),
+        bk && bk.cartella ? el('a', { class: 'chip chip--piccola', href: bk.cartella, target: '_blank', rel: 'noopener' }, 'Apri su Drive') : null)]),
+    sezione('Collegamento'),
+    gruppo([rigaProfilo('link', 'Script e chiave', cfg ? cfg.url.replace(/^https?:\/\//, '').replace(/\/macros\/s\/[^/]+\//, '/…/') + ' · chiave salvata' : 'Non collegato', () => showSetup(true))]),
+    el('div', { class: 'mov-nota', style: 'font-weight:600' }, 'Finanze · i dati restano sul tuo foglio Google')]);
+  if (!S.prof.backup) caricaBackupProfilo();
+}
+async function caricaBackupProfilo() {
+  try { S.prof.backup = await api('backupInfo'); }
+  catch (e) { S.prof.backup = { errore: e instanceof NetError ? 'Sei offline: stato non disponibile' : /sconosciuta|unknown|non valida/i.test(e.message) ? 'Aggiorna Code.gs per usare il backup' : 'Errore: ' + e.message }; }
+  if (S.view === 'profilo') renderProfilo();
+}
+async function backupOraProfilo() {
+  const b = $('profBk'); b.disabled = true; b.textContent = 'Backup in corso…';
+  try {
+    const r = await api('backupOra'); S.prof.backup = r;
+    toast(r.appena.errori.length ? 'Backup fatto, ma con ' + r.appena.errori.length + ' file non salvati' : 'Backup fatto: ' + r.appena.salvati.length + ' file in ' + r.appena.nomeCartella, !!r.appena.errori.length);
+  } catch (e) { toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, true); }
+  if (S.view === 'profilo') renderProfilo();
+}
+function apriProfilo() { if (S.view !== 'profilo') S.profDa = S.view; go('profilo'); }
+
 /* ======================= IL MESE (09/12/2026) =======================
    Ogni mese è un capitolo: titolo, illustrazione della stagione, due righe di racconto e le voci
    che lo hanno segnato. Usa gli stessi aggregati di Andamento, con le stesse categorie escluse. */
@@ -1740,42 +1835,105 @@ function patSeries() {
     inv: get('Capitale_Investito_Cumulativo'), entr: get('Entrate_Nel_Mese'), usc: get('Uscite_Nel_Mese')
   };
 }
+/* 09/12/2026: Patrimonio nel design scuro caldo: totale con la linea nel tempo, divisione liquidità/investimenti,
+   i conti con il saldo calcolato (apribili), gli strumenti degli investimenti e gli ultimi mesi. */
+function lineaSvg(valori, etichette, colore, titolo) {
+  const W = 330, H = 140, sx = 6, dx = 6, sy = 10, gy = 22;
+  const v = valori.map(x => x === null ? NaN : x), ok = v.filter(isFinite);
+  if (ok.length < 2) return null;
+  const min = Math.min(...ok), max = Math.max(...ok), sp = max - min || 1;
+  const X = i => sx + i * (W - sx - dx) / (v.length - 1), Y = x => sy + (1 - (x - min) / sp) * (H - sy - gy);
+  const pts = v.map((x, i) => isFinite(x) ? X(i).toFixed(1) + ',' + Y(x).toFixed(1) : null).filter(Boolean);
+  const passo = Math.max(1, Math.ceil(v.length / 5));
+  const tacche = etichette.map((t, i) => (i % passo === 0 || i === v.length - 1) && !(i !== v.length - 1 && v.length - 1 - i < passo / 2)
+    ? '<text x="' + X(i).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="' + (i === 0 ? 'start' : i === v.length - 1 ? 'end' : 'middle') + '">' + t + '</text>' : '').join('');
+  const id = 'g' + Math.random().toString(36).slice(2, 7);
+  const sp2 = el('div', { class: 'grafico', role: 'img', 'aria-label': titolo });
+  sp2.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" preserveAspectRatio="none" style="display:block;height:auto">' +
+    '<defs><linearGradient id="' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + colore + '" stop-opacity=".35"/><stop offset="1" stop-color="' + colore + '" stop-opacity="0"/></linearGradient></defs>' +
+    '<polygon points="' + pts[0].split(',')[0] + ',' + (H - gy) + ' ' + pts.join(' ') + ' ' + pts[pts.length - 1].split(',')[0] + ',' + (H - gy) + '" fill="url(#' + id + ')"/>' +
+    '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + colore + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<circle cx="' + pts[pts.length - 1].split(',')[0] + '" cy="' + pts[pts.length - 1].split(',')[1] + '" r="4.5" fill="' + colore + '"/>' + tacche + '</svg>';
+  return sp2;
+}
+// saldo di ogni conto: saldo iniziale (Analisi › Saldo dei conti) più tutti i movimenti
+function saldiConti() {
+  if (!S.an || !S.an.ops) return null;
+  const ini = (S.an.imp && S.an.imp.saldo_iniziale) || {};
+  return (S.an.conti || []).map(c => {
+    const mine = anOps().filter(o => o.conto === c);
+    return { c, saldo: (Number(ini[c]) || 0) + mine.reduce((t, o) => t + o.imp, 0), conIni: ini[c] !== undefined,
+      ultima: mine.reduce((m, o) => (!m || o.d > m ? o.d : m), null) };
+  });
+}
+const COLORI_CONTO = ['viola', 'blu', 'rosso', 'verde', 'arancio', 'teal', 'giallo'];
+function icoConto(nome, i) {
+  const col = 'var(--' + COLORI_CONTO[i % COLORI_CONTO.length] + ')';
+  return svgIco(/contant|cash/i.test(nome)
+    ? '<svg width="24" height="24" viewBox="0 0 32 32"><rect x="3" y="9" width="26" height="15" rx="3" style="fill:var(--verde)"/><circle cx="16" cy="16.5" r="4" style="fill:var(--ico-buco)"/></svg>'
+    : '<svg width="24" height="24" viewBox="0 0 32 32"><rect x="3" y="7" width="26" height="19" rx="4" style="fill:' + col + '"/><rect x="3" y="11" width="26" height="4" style="fill:var(--ico-buco)"/></svg>');
+}
 function renderPatrimonio() {
-  warnBox('patWarn', ['Patrimonio']);
-  segBind('patRange', 'patRange', renderPatrimonio);
+  const box = $('pat'); if (!box) return;
   const s = patSeries();
-  if (!s || !s.tot) {
-    fill($('patKpis'), [el('div', { class: 'kpi', style: 'grid-column:1/-1' }, el('div', { class: 'k' }, 'Nessun dato patrimonio: controlla la vista ' + 'VW_Andamento_Patrimonio in BigQuery'))]);
-    return;
+  const parti = [el('div', { class: 'intestazione' }, el('div', { class: 'intestazione__testi' }, el('h1', null, 'Patrimonio'))), el('div', { id: 'patWarn' })];
+  if (!S.stats) { parti.push(el('div', { class: 'tessera home-vuota' }, 'Caricamento dei dati…')); fill(box, parti); return; }
+  if (!s || !s.tot) parti.push(el('div', { class: 'tessera home-vuota' }, 'Nessun dato patrimonio: controlla la vista VW_Andamento_Patrimonio in BigQuery'));
+  else {
+    const n = s.date.length, from = S.patRange ? Math.max(0, n - S.patRange) : 0;
+    const last = k => (s[k] ? s[k][n - 1] : null), tot = last('tot'), tot12 = n > 12 ? s.tot[n - 13] : null;
+    const etichette = s.date.slice(from).map(d => { const [y, m] = d.split('-'); return MESI[Number(m) - 1][0].toUpperCase() + y.slice(2); });
+    parti.push(el('section', { class: 'tessera' },
+      el('span', { class: 'etichetta' }, 'Patrimonio totale'),
+      el('div', { class: 'cifra cifra--grande' }, eur0(tot)),
+      tot12 !== null ? el('div', { class: 'fila', style: 'margin:4px 0 10px' },
+        el('span', { class: 'pillola pillola--' + (tot >= tot12 ? 'verde' : 'rosso') }, (tot >= tot12 ? '↑ ' : '↓ ') + eur0(Math.abs(tot - tot12)) + ' in 12 mesi'),
+        tot12 ? el('span', { class: 'pillola' }, pct((tot - tot12) / tot12 * 100, 1)) : null) : null,
+      lineaSvg(s.tot.slice(from), etichette, 'var(--teal)', 'Patrimonio totale nel tempo')));
+    parti.push(el('div', { class: 'segmenti segmenti--teal' }, [[12, '1 anno'], [24, '2 anni'], [0, 'Tutto']].map(([v, t]) =>
+      el('button', { type: 'button', 'aria-pressed': S.patRange === v ? 'true' : 'false', onclick: () => { S.patRange = v; store.set('patRange', v); renderPatrimonio(); } }, t))));
+    const liq = last('liq'), port = last('port');
+    if (liq !== null && port !== null) parti.push(el('section', { class: 'tessera' },
+      el('div', { class: 'pat-divisione' }, el('span', { style: 'flex:' + Math.max(0, liq) + ';background:var(--giallo)' }), el('span', { style: 'flex:' + Math.max(0, port) + ';background:var(--teal)' })),
+      el('div', { class: 'fila', style: 'justify-content:space-between;margin-top:10px' },
+        el('div', null, el('div', { class: 'etichetta' }, 'Liquidità sui conti'), el('div', { class: 'cifra t-giallo', style: 'font-size:19px' }, eur0(liq))),
+        el('div', { style: 'text-align:right' }, el('div', { class: 'etichetta' }, 'Investimenti'), el('div', { class: 'cifra', style: 'font-size:19px;color:var(--teal-testo)' }, eur0(port))))));
   }
-  const n = s.date.length, from = S.patRange ? Math.max(0, n - S.patRange) : 0;
-  const cut = a => a ? a.slice(from) : null;
-  const labels = cut(s.date).map(d => { const [y, m] = d.split('-'); return MESI[Number(m) - 1] + ' ' + y.slice(2); });
-  const last = i => (s[i] ? s[i][n - 1] : null);
-  const ago = (i, k) => (s[i] && n - 1 - k >= 0 ? s[i][n - 1 - k] : null);
-  const tot = last('tot'), tot12 = ago('tot', 12), port = last('port'), inv = last('inv');
-  const lastLabel = (() => { const [y, m] = s.date[n - 1].split('-'); return MESI_LUNGHI[Number(m) - 1] + ' ' + y; })();
-  fill($('patKpis'), [
-    kpi('Patrimonio totale', eur0(tot), tot12 !== null ? signed(tot - tot12) + ' in 12 mesi' + (tot12 ? ' (' + pct((tot - tot12) / tot12 * 100, 1) + ')' : '') : lastLabel, 'var(--s1)'),
-    kpi('Liquidità accumulata', eur0(last('liq')), 'a ' + lastLabel, 'var(--cmpB)'),
-    kpi('Valore portafoglio', eur0(port), inv ? 'Investiti ' + eur0(inv) : '', 'var(--s3)'),
-    kpi('Guadagno portafoglio', port !== null && inv ? signed(port - inv) : '—', port !== null && inv ? pct((port - inv) / inv * 100, 1) + ' sul capitale investito' : '')
-  ]);
-  const line = (label, data, color, extra) => Object.assign({ label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, pointHoverBorderWidth: 2, pointHoverBorderColor: css('--card'), tension: .25, spanGaps: true }, extra || {});
-  const ds1 = [line('Patrimonio totale', cut(s.tot), css('--s1')), s.liq && line('Liquidità', cut(s.liq), css('--cmpB')), s.port && line('Portafoglio', cut(s.port), css('--s3'))].filter(Boolean);
-  fill($('patLegend1'), ds1.map(d => el('span', null, el('i', { style: 'background:' + d.borderColor }), d.label)));
-  const lineOpts = { interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: yEuro() }, plugins: { tooltip: ttEur } };
-  makeChart('chPat', { type: 'line', data: { labels, datasets: ds1 }, options: lineOpts });
-  const ds2 = [s.port && line('Valore portafoglio', cut(s.port), css('--s3')), s.inv && line('Capitale investito', cut(s.inv), css('--s1'), { borderDash: [5, 4] })].filter(Boolean);
-  fill($('patLegend2'), ds2.map(d => el('span', null, el('i', { style: 'background:' + d.borderColor + (d.borderDash ? ';background:repeating-linear-gradient(90deg,' + d.borderColor + ' 0 4px,transparent 4px 7px)' : '') }), d.label)));
-  makeChart('chInv', { type: 'line', data: { labels, datasets: ds2 }, options: Object.assign({}, lineOpts, { scales: { x: xCat(), y: yEuro({ beginAtZero: true }) } }) });
-  const rows = [];
-  for (let i = n - 1; i >= Math.max(0, n - 6); i--) {
-    const [y, m] = s.date[i].split('-');
-    rows.push(el('tr', null, el('td', null, MESI[Number(m) - 1] + ' ' + y), el('td', null, eur0(s.tot[i])),
-      el('td', null, s.liq ? eur0(s.liq[i]) : '—'), el('td', null, s.port ? eur0(s.port[i]) : '—')));
+  // conti
+  const saldi = saldiConti();
+  parti.push(el('div', { class: 'gruppo sezione-pat' }, el('span', null, 'Conti'), el('span', null, 'saldo calcolato')));
+  if (!saldi) parti.push(el('div', { class: 'tessera home-vuota' }, 'Sto scaricando le operazioni per calcolare i saldi…'));
+  else parti.push(el('div', { class: 'tessera tessera--stretta' }, saldi.map((x, i) => el('a', { href: '#', class: 'voce', onclick: e => { e.preventDefault(); S.anUi.conto = x.c; go('an-saldo'); } },
+    el('span', { class: 'icona-tessera' }, icoConto(x.c, i)),
+    el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, x.c),
+      el('div', { class: 'voce__sotto' }, x.conIni ? null : [el('span', { class: 'pillola pillola--giallo' }, 'manca il saldo iniziale'), ' '], x.ultima ? 'ultima ' + giorniFa(x.ultima, S.an.oggi) : 'nessuna operazione')),
+    el('span', { class: 'voce__valore' }, eur0(x.saldo)), frecciaDs()))));
+  // investimenti
+  parti.push(el('div', { class: 'sezione' }, 'Investimenti'));
+  if (s && s.port) {
+    const port = s.port[s.port.length - 1], inv = s.inv ? s.inv[s.inv.length - 1] : null, g = inv ? port - inv : null;
+    parti.push(el('a', { href: '#', class: 'tessera riga-link', onclick: e => { e.preventDefault(); go('st3'); } },
+      window.Icone ? svgIco(Icone.strumento('st3', 36)) : null,
+      el('div', { class: 'riga-link__testi' }, el('div', { class: 'riga-link__titolo' }, 'Rendimento'), el('div', { class: 'sotto' }, inv ? 'versati ' + eur0(inv) + ' · valore ' + eur0(port) : 'valore ' + eur0(port))),
+      g !== null ? el('div', { style: 'text-align:right' }, el('div', { class: 'cifra ' + (g >= 0 ? 't-verde' : 't-rosso'), style: 'font-size:15px' }, signed(g)), el('div', { class: 'kpi__nota' }, pct(g / inv * 100, 1))) : null, frecciaDs()));
   }
-  fill($('patTable'), [el('table', { class: 'tbl' }, el('thead', null, el('tr', null, el('th', null, 'Mese'), el('th', null, 'Totale'), el('th', null, 'Liquidità'), el('th', null, 'Portafoglio'))), el('tbody', null, rows))]);
+  const strumentoDs = (k, t, sotto, v) => el('a', { href: '#', class: 'strumento', onclick: e => { e.preventDefault(); go(v); } },
+    window.Icone ? svgIco(Icone.strumento(k, 28)) : null, el('div', null, el('div', { class: 'strumento__titolo' }, t), el('div', { class: 'strumento__sotto' }, sotto)));
+  parti.push(el('div', { class: 'griglia' }, strumentoDs('st1', 'Transazioni', 'Consulta, inserisci, duplica', 'st1'), strumentoDs('st2', 'Prezzi e sync', 'Prezzi live e ultima sync', 'st2')));
+  // ultimi mesi
+  if (s && s.tot) {
+    const n = s.date.length, righe = [];
+    for (let i = n - 1; i >= Math.max(0, n - 6); i--) {
+      const [y, m] = s.date[i].split('-');
+      righe.push(el('tr', null, el('td', null, MESI[Number(m) - 1] + ' ' + y.slice(2)), el('td', null, eur0(s.tot[i]).replace(' €', '')),
+        el('td', null, s.liq ? eur0(s.liq[i]).replace(' €', '') : '—'), el('td', null, s.port ? eur0(s.port[i]).replace(' €', '') : '—')));
+    }
+    parti.push(tesseraDs('Ultimi mesi', [el('table', { class: 'tabella' }, el('thead', null, el('tr', null, ['Mese', 'Totale', 'Liquidità', 'Portaf.'].map(t => el('th', null, t)))), el('tbody', null, righe))]));
+  }
+  parti.push(el('div', { class: 'fonte' }, 'Fonte: ' + (S.stats.fonte || 'BigQuery') + ' · valori di fine mese'));
+  fill(box, parti);
+  warnBox('patWarn', ['Patrimonio']);
+  if (!saldi) caricaOperazioni(false).then(() => { if (S.view === 'pat') renderPatrimonio(); }).catch(() => {});
 }
 
 
