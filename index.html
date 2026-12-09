@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="styles.css?v=40">
 <!-- 09/12/2026: design system "scuro caldo" (ds/) e il suo adattamento alle viste esistenti -->
 <link rel="stylesheet" href="ds/ds.css?v=1">
-<link rel="stylesheet" href="ds/app.css?v=3">
+<link rel="stylesheet" href="ds/app.css?v=4">
 </head>
 <body class="ds in-home">
 
@@ -104,6 +104,7 @@
 <div id="app" class="hidden">
   <header class="top">
     <!-- 09/12/2026: niente hamburger: l'avatar apre il profilo con gli strumenti -->
+    <button id="btnBack" class="tasto-tondo hidden" type="button" aria-label="Indietro"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
     <button id="btnMenu" class="avatar" type="button" title="Profilo e strumenti" aria-label="Profilo e strumenti" aria-controls="drawer" aria-expanded="false">S</button>
     <h1 id="title">Il mese</h1>
     <button id="btnRefresh" class="icon-btn" title="Aggiorna dati" aria-label="Aggiorna dati">
@@ -190,7 +191,7 @@
         <div class="stack">
           <div id="editBar" class="edit-bar hidden" role="status">
             <span id="editTxt"></span>
-            <button id="editCancel" class="link" type="button">Annulla</button>
+            <span class="edit-az"><button id="editDel" class="link edit-del" type="button">Elimina</button><button id="editCancel" class="link" type="button">Annulla</button></span>
           </div>
           <div class="card">
             <p id="frase" class="frase" aria-live="polite"></p>
@@ -507,6 +508,6 @@
 <div id="avviso" class="avviso hidden" role="status"><span id="avvisoTesto" class="avviso__testo"></span><button type="button" id="avvisoAzione">Annulla</button></div>
 
 <script src="ds/icone.js?v=1"></script>
-<script src="app.js?v=48"></script>
+<script src="app.js?v=49"></script>
 </body>
 </html>

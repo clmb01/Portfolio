@@ -101,3 +101,39 @@ body.senza-barra{padding-bottom:0}
 #profPwd .acc-pwd{display:flex;flex-direction:column;gap:8px;padding:0 0 12px}
 #profPwd .acc-pwd .f{height:46px}
 .interruttore:disabled{opacity:.4}
+
+/* Viste interne (09/12/2026): testata con Indietro e componenti vecchi con l'aspetto del design system */
+.top .tasto-tondo{flex:none}
+.kpi .k{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--muto);text-transform:none;letter-spacing:0}
+.kpi .k .sw{width:10px;height:10px;border-radius:3px}
+.kpi .dlt,.kpi .s{font-size:12px;font-weight:700;color:var(--muto)}
+.card .cs,.cs{font-size:12.5px;font-weight:600;color:var(--muto)}
+.card .l,.l{font-size:12px;font-weight:800;color:var(--muto);letter-spacing:.04em;text-transform:uppercase}
+.sel{background-color:var(--tessera);border:0;box-shadow:0 3px 0 var(--bordo);border-radius:12px;height:40px;font-weight:800;color:var(--testo)}
+.filters .seg button.on,.cer-az .seg button.on,#cmpType button.on,#cmpLevel button.on,#patRange button.on,.an-seg button.on{background:var(--blu);color:var(--blu-inchiostro);box-shadow:0 3px 0 var(--blu-bordo)}
+.item{border-bottom:1px solid var(--traccia);padding:10px 0}
+.item .d{font-weight:800}
+.item .s{font-weight:600;color:var(--muto)}
+.item .a{font-weight:900}
+.item .dot{width:10px;height:10px;border-radius:4px}
+.del,.edit-btn,.sd-mod{border:0;border-radius:10px;background:var(--incavo);color:var(--testo);font-weight:800;font-family:inherit;box-shadow:none}
+.del{color:var(--rosso-testo);background:var(--rosso-tenue)}
+.del.confirm{background:var(--rosso);color:#fff}
+.tbl th{color:var(--muto);font-weight:800;font-size:12px}
+.tbl td{font-variant-numeric:tabular-nums;font-weight:700}
+.tbl tr{border-color:var(--traccia)}
+.warn{background:var(--giallo-tenue);color:var(--testo);border:0;border-radius:14px;font-weight:700}
+.note{color:var(--muto);font-weight:600}
+.bars .bar-row .fill,.bars .fill{border-radius:999px}
+.cer-q{height:50px;border-radius:14px;background:var(--tessera);box-shadow:inset 0 -3px 0 var(--bordo);border:0;font-weight:700}
+.bar-row .n{font-weight:800}.bar-row .v{font-weight:900}.fill{height:10px;border-radius:999px}.bar-row.click:hover,.bar-row.sel{background:var(--incavo)}
+
+/* Modulo completo e Modifica (09/12/2026, tavola H-Modifica) */
+#v-ins .frase{display:none}
+#v-ins .amount{border-bottom:3px solid var(--traccia);padding:4px 2px 6px}
+#v-ins .amount span{font-size:30px;font-weight:800;color:var(--muto)}
+#v-ins .amount input{font-size:50px;font-weight:900;letter-spacing:-.02em}
+.edit-bar{background:var(--blu-tenue);border:0;border-radius:16px;font-weight:800;color:var(--testo)}
+.edit-az{display:flex;gap:14px}
+.edit-del{color:var(--rosso-testo)!important}
+#v-ins .sugg button{font-family:inherit}

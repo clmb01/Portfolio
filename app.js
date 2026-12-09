@@ -319,8 +319,23 @@ function schedaDi(v) {
   if (v === 'pat' || v === 'cc' || v.indexOf('st') === 0) return 'pat';
   return null;
 }
-function go(v) {
+// 09/12/2026: le viste interne hanno il tasto Indietro al posto dell'avatar; torna da dove eri venuto
+const VISTE_RADICE = ['home', 'mov', 'analisi', 'pat'];
+S.da = {};
+function genitore(v) {
+  if (S.da[v]) return S.da[v];
+  if (v === 'and' || v === 'cmp' || (v.indexOf('an-') === 0 && v !== 'an-cf' && v !== 'an-saldo')) return 'analisi';
+  if (v === 'an-cf' || v === 'an-saldo' || /^st\d$/.test(v)) return 'pat';
+  if (['cat', 'cc', 'gc', 'sd'].indexOf(v) >= 0) return 'profilo';
+  if (v === 'imp' || v === 'cerca') return 'mov';
+  return 'home';
+}
+function indietro() { const g = genitore(S.view); delete S.da[S.view]; go(g, true); }
+function go(v, tornando) {
+  if (!tornando && S.view && S.view !== v && VISTE_RADICE.indexOf(v) < 0) S.da[v] = S.view;
   S.view = v;
+  const radice = VISTE_RADICE.indexOf(v) >= 0;
+  $('btnBack').classList.toggle('hidden', radice); $('btnMenu').classList.toggle('hidden', !radice);
   const scheda = schedaDi(v);
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.view === scheda) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.querySelectorAll('.drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
@@ -361,6 +376,7 @@ function openDrawer(open) {
   if (open) renderNet();
   if (open) { const f = d.querySelector('.drawer-item'); if (f) f.focus(); }
 }
+$('btnBack').onclick = indietro;
 $('btnMenu').onclick = () => apriProfilo(); // 09/12/2026: l'avatar apre il Profilo (il menu laterale non si usa più)
 $('drawerBackdrop').onclick = () => openDrawer(false);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') openDrawer(false); });
@@ -604,6 +620,7 @@ function startEdit(r) {
   S.editDa = S.view === 'mov' ? 'mov' : null; // dopo il salvataggio si torna a Movimenti
   if (S.view !== 'ins') go('ins');
   S.edit = r.cid ? { cid: r.cid } : { row: r.row, id: r.id };
+  S.editR = r; $('title').textContent = 'Modifica';
   const F = S.form;
   setSign(r.importo < 0 ? -1 : 1, true);
   $('amount').value = Math.abs(r.importo).toFixed(2).replace('.', ',');
@@ -622,7 +639,8 @@ function startEdit(r) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function endEdit(reset) {
-  S.edit = null;
+  S.edit = null; S.editR = null;
+  if (S.view === 'ins') $('title').textContent = TITLES.ins;
   $('editBar').classList.add('hidden');
   $('save').textContent = 'Salva operazione';
   if (reset) {
@@ -633,7 +651,9 @@ function endEdit(reset) {
   }
   renderRecent(); validate();
 }
-$('editCancel').onclick = () => endEdit(true);
+$('editCancel').onclick = () => { const da = S.editDa; endEdit(true); S.editDa = null; if (da) go(da); };
+// 09/12/2026: Elimina dalla modifica passa da Movimenti, con Annulla per 5 secondi
+$('editDel').onclick = () => { const r = S.editR; if (!r) return; endEdit(true); S.editDa = null; go('mov'); eliminaConAnnulla(r); };
 async function salvaModifica(payload) {
   const F = S.form, ed = S.edit;
   const fine = msg => { toast(msg); F.busy = false; endEdit(true); renderPending(); window.scrollTo({ top: 0, behavior: 'smooth' }); if (S.editDa) { go(S.editDa); S.editDa = null; } };
@@ -931,7 +951,7 @@ function warnBox(target, keys) {
 }
 function kpi(label, value, sub, swatch) {
   return el('div', { class: 'kpi' },
-    el('div', { class: 'k' }, swatch ? el('span', { class: 'sw', style: 'background:' + swatch }) : null, label),
+    el('div', { class: 'k' }, (window.Icone && Icone.perEtichetta(label, 18)) ? svgIco(Icone.perEtichetta(label, 18)) : swatch ? el('span', { class: 'sw', style: 'background:' + swatch }) : null, label),
     el('div', { class: 'v' }, value), sub ? el('div', { class: 'dlt' }, sub) : null);
 }
 
@@ -1311,7 +1331,7 @@ function renderRapido() {
   const conti = (S.cfg && S.cfg.conti) || [];
   const seg = (t, s) => el('button', { type: 'button', 'aria-pressed': R.sign === s ? 'true' : 'false', onclick: () => { R.sign = s; renderRapido(); } }, t);
   fill(box, [
-    rapTesta(1, () => go(R.da || 'home')),
+    rapTesta(1, () => { delete S.da.rapido; go(R.da || 'home', true); }),
     el('div', { class: 'segmenti' + (col === 'arancio' ? ' segmenti--arancio' : '') }, seg('Uscita', -1), seg('Entrata', 1)),
     el('div', { class: 'importo', 'aria-live': 'polite' }, el('span', { class: 'importo__valuta' }, '€'),
       el('span', { class: 'importo__cifra' + (R.cifre ? '' : ' t-muto') }, rapCifre()), el('span', { class: 'importo__cursore' })),
@@ -1426,7 +1446,7 @@ async function salvaRapido() {
   await $('save').onclick();
   if ($('desc').value) { go('ins'); return; } // errore: il modulo resta compilato per riprovare
   S.rap = null;
-  go(R.da || 'home');
+  delete S.da.rapido; go(R.da || 'home', true);
 }
 
 /* ======================= PROFILO (09/12/2026) =======================
@@ -1472,7 +1492,7 @@ async function renderProfilo() {
       ' · ultimo ' + (bk.ultimo ? fmtDataOra(Date.parse(bk.ultimo.quando)) : 'mai') + (bk.daTenere ? ' · ' + bk.daTenere + ' copie' : '');
   const fondo = (S.cfg && S.cfg.utente) || nome;
   fill(box, [
-    el('div', { class: 'intestazione' }, el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Indietro', onclick: () => go(S.profDa || 'home') }, svgIco(indietroSvg)),
+    el('div', { class: 'intestazione' }, el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Indietro', onclick: indietro }, svgIco(indietroSvg)),
       el('div', { class: 'intestazione__testi' }, el('h1', null, 'Profilo'))),
     el('section', { class: 'tessera' }, el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:14px' },
       el('span', { class: 'avatar avatar--grande' }, (nome || 'F')[0]),
@@ -1519,7 +1539,7 @@ async function backupOraProfilo() {
   } catch (e) { toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, true); }
   if (S.view === 'profilo') renderProfilo();
 }
-function apriProfilo() { if (S.view !== 'profilo') S.profDa = S.view; go('profilo'); }
+function apriProfilo() { go('profilo'); }
 
 /* ======================= IL MESE (09/12/2026) =======================
    Ogni mese è un capitolo: titolo, illustrazione della stagione, due righe di racconto e le voci
