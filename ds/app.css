@@ -76,7 +76,7 @@ body.senza-barra{padding-bottom:0}
 /* Inserimento rapido */
 .pagina--rapido{min-height:100vh;min-height:100dvh;padding-bottom:max(18px,env(safe-area-inset-bottom))}
 .pagina--rapido[data-tono="arancio"] .importo__cursore{background:var(--arancio)}
-.bottone:disabled{opacity:.45;cursor:default;transform:none}
+.bottone:disabled{opacity:1;background:var(--incavo);box-shadow:0 5px 0 var(--bordo);color:var(--muto);cursor:default;transform:none}
 .rap-sugg,.rap-fine{display:flex;flex-direction:column;gap:12px}
 .rap-scelta{display:flex;align-items:center;gap:12px;border:0;text-align:left;font-family:inherit;color:var(--testo);cursor:pointer;width:100%}
 .rap-scelta .voce__testi{display:flex;flex-direction:column}
@@ -159,9 +159,9 @@ body.senza-barra{padding-bottom:0}
 .azione:active{transform:translateY(3px);box-shadow:0 1px 0 var(--bordo)}
 .preferiti{position:fixed;inset:0;z-index:15}
 .preferiti.hidden{display:none}
-.preferiti__fondo{position:absolute;inset:0 0 76px;background:rgba(20,19,17,.72)}
+.preferiti__fondo{position:absolute;inset:0 0 76px;background:rgba(20,19,17,.82)}
 .preferiti__lista{position:absolute;left:16px;right:16px;bottom:110px;max-width:528px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
-.preferiti__titolo{font-size:13px;font-weight:800;color:#C9C4BA;padding-left:4px}
+.preferiti__titolo{font-size:13px;font-weight:800;color:#F4F3F1;padding-left:4px}
 .preferiti .rap-scelta .voce__valore{font-size:15px}
 .tessera--filtro{background:var(--blu-tenue);box-shadow:0 5px 0 color-mix(in srgb,var(--blu) 35%,var(--bordo))}
 .tessera--filtro .tasto-tondo{width:36px;height:36px;font-weight:900}
@@ -346,3 +346,28 @@ body.senza-barra{padding-bottom:0}
 .an-eroe__segno--buono{background:var(--verde);color:var(--verde-inchiostro)}
 .an-eroe__segno--cattivo{background:var(--arancio);color:var(--arancio-inchiostro)}
 #v-an .filters{margin-bottom:12px}
+#v-st1>*,#v-st2>*,#v-st3>*,#v-cerca>*,.cer-filtri>*{min-width:0;max-width:100%}
+.st1-cerca .cerca{min-width:0}
+/* Telefoni stretti (320-360 px): numeri e schede non si tagliano */
+@media (max-width:360px){
+  .cifra{font-size:18px}.cifra--grande{font-size:30px}.kpi .v{font-size:18px}
+  .segmenti button{font-size:13.5px;padding:0 4px}
+  .intestazione h1{font-size:23px}
+  .tessera__testa{flex-wrap:wrap}
+}
+/* Contrasto (09/12/2026, analisi): testi su verde e teal con inchiostro scuro, link e badge col verde da testo */
+.distintivo:not([class*="distintivo--"]){color:var(--verde-inchiostro)}
+.distintivo--teal{color:#0B2620}
+.segmenti--teal button[aria-pressed="true"]{color:#0B2620}
+.link,.badge.solo{color:var(--verde-testo)}
+.badge.solo{border-color:var(--verde-testo)}
+/* Desktop (09/12/2026, analisi): tutte le pagine nella stessa colonna centrale della barra in basso */
+@media (min-width:900px){
+  #v-st1,#v-st2,#v-st3,#v-cerca,#v-sd,#v-gc,#v-imp,#v-an,#v-cc,#v-and,#v-cmp,#v-ins{max-width:560px;margin-left:auto;margin-right:auto}
+  .top{max-width:560px;margin-left:auto;margin-right:auto}
+  .imp-bar{max-width:560px;left:50%;transform:translateX(-50%)}
+  .an-grid,.an-grid.two{grid-template-columns:1fr!important}
+}
+.class-row .seg button.on.fx{background:var(--blu);color:var(--blu-inchiostro)}
+.class-row .seg button.on.vr{background:var(--arancio);color:var(--arancio-inchiostro)}
+.cc-tip b{color:var(--verde-testo)}

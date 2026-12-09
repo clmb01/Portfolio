@@ -198,7 +198,7 @@ function renderBackup(b, msg) {
     riga('Automatico', b.automatico ? el('span', { class: 'ok' }, 'attivo') : el('span', { class: 'no' }, 'non attivo'),
       b.automatico ? ' · ogni ' + (GIORNI_IT[b.giorno] || b.giorno) + ' alle ' + b.ora + ':00' : ' · eseguire attivaBackupSettimanale() nell\'editor dello script'),
     riga('Ultimo backup', u ? fmtDataOra(Date.parse(u.quando)) + ' · ' + u.salvati.length + ' file · ' + u.origine : 'mai'),
-    riga('Conservati', 'gli ultimi ' + b.daTenere + ' (i più vecchi vanno nel cestino di Drive)'),
+    b.daTenere ? riga('Conservati', 'gli ultimi ' + b.daTenere + ' (i più vecchi vanno nel cestino di Drive)') : null,
     u && u.errori && u.errori.length ? el('div', { class: 'err' }, '⚠ Non salvati: ' + u.errori.join(' · ')) : null
   ]);
   $('bkCartella').href = b.cartella;
@@ -1794,7 +1794,7 @@ S.carte = { saltate: new Set() };
 const LIVELLI = { alto: ['??', 'rosso', 'Importante'], medio: ['?!', 'giallo', 'Da verificare'], basso: ['!', 'blu', 'Suggerimento'] };
 function renderCarte() {
   const box = $('carte'); if (!box) return;
-  if (!S.an) { fill(box, [el('div', { class: 'tessera home-vuota' }, 'Caricamento…')]); caricaOperazioni(false).then(() => { if (S.view === 'carte') renderCarte(); }).catch(() => {}); return; }
+  if (!S.an) { fill(box, [el('div', { class: 'tessera home-vuota' }, 'Caricamento…')]); caricaOperazioni(false).then(() => { if (S.view === 'carte') renderCarte(); }).catch(e => { if (S.view === 'carte') fill(box, [el('div', { class: 'tessera home-vuota' }, (e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message + '. Riprova quando torna la rete.')]); }); return; }
   const tutte = controlliAperti(), lista = tutte.filter(x => !S.carte.saltate.has(x.v.key));
   const testa = el('div', { class: 'intestazione' }, el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Indietro', onclick: indietro }, svgIco(indietroSvg)),
     el('div', { class: 'intestazione__testi' }, el('div', { class: 'etichetta' }, lista.length ? '1 di ' + lista.length : 'Finito'), el('h1', null, 'Controlli')),
@@ -2225,7 +2225,7 @@ function renderConto() {
   const c = S.conto;
   const testa = el('div', { class: 'intestazione' }, el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Indietro', onclick: indietro }, svgIco(indietroSvg)),
     el('div', { class: 'intestazione__testi' }, el('div', { class: 'etichetta' }, 'Conto'), el('h1', null, c || 'Conto')));
-  if (!S.an) { fill(box, [testa, el('div', { class: 'tessera home-vuota' }, 'Caricamento…')]); caricaOperazioni(false).then(() => { if (S.view === 'conto') renderConto(); }).catch(() => {}); return; }
+  if (!S.an) { fill(box, [testa, el('div', { class: 'tessera home-vuota' }, 'Caricamento…')]); caricaOperazioni(false).then(() => { if (S.view === 'conto') renderConto(); }).catch(e => { if (S.view === 'conto') fill(box, [el('div', { class: 'tessera home-vuota' }, (e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message + '. Riprova quando torna la rete.')]); }); return; }
   if (!S.cc && !S.contoCcChiesto) { S.contoCcChiesto = true; api('conti').then(r => { S.cc = Object.assign(r, { ts: Date.now() }); store.set('cc', S.cc); if (S.view === 'conto') renderConto(); }).catch(() => {}); }
   const i = Math.max(0, (S.an.conti || []).indexOf(c));
   const ini = (S.an.imp && S.an.imp.saldo_iniziale) || {}, mine = anOps().filter(o => o.conto === c);
@@ -2331,7 +2331,8 @@ function renderPatrimonio() {
   else parti.push(el('div', { class: 'tessera tessera--stretta' }, saldi.map((x, i) => el('a', { href: '#', class: 'voce', onclick: e => { e.preventDefault(); apriConto(x.c); } },
     el('span', { class: 'icona-tessera' }, icoConto(x.c, i)),
     el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, x.c),
-      el('div', { class: 'voce__sotto' }, x.conIni ? null : [el('span', { class: 'pillola pillola--giallo' }, 'manca il saldo iniziale'), ' '], x.ultima ? 'ultima ' + giorniFa(x.ultima, S.an.oggi) : 'nessuna operazione')),
+      el('div', { class: 'voce__sotto' }, x.ultima ? 'ultima ' + giorniFa(x.ultima, S.an.oggi) : 'nessuna operazione'),
+      x.conIni ? null : el('span', { class: 'pillola pillola--giallo', style: 'display:inline-block;margin-top:3px' }, 'senza saldo iniziale')),
     el('span', { class: 'voce__valore' }, eur0(x.saldo)), frecciaDs()))));
   // investimenti
   parti.push(el('div', { class: 'sezione' }, 'Investimenti'));
