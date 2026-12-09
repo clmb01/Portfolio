@@ -22,7 +22,8 @@
     ],
     "security": {
       "csp": "default-src 'self'; script-src 'self' 'sha256-0W3AKH5Q6UnhruxMA1pc9FbbbfUgDdDNSgOPZqc4LVw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'"
-    }
+    },
+    "withGlobalTauri": true
   },
   "bundle": {
     "active": true,

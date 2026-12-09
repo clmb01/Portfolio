@@ -30,3 +30,11 @@ Serve una volta: [Rust](https://rustup.rs), Node.js e le [dipendenze di sistema]
 - `npm run tauri android init` e poi `npm run tauri android build` – crea l'APK (serve Android Studio)
 
 Il sito su GitHub Pages resta com'era: l'app usa gli stessi file e non li cambia.
+
+### Dati cifrati nell'app (09/12/2026)
+Nell'app i dati non stanno in localStorage ma in `archivio.json`, nella cartella dati dell'app, cifrato con AES-256-GCM
+(`src-tauri/src/archivio.rs`). La chiave dei dati è casuale e si sblocca con la stessa password dell'accesso
+(Argon2id) oppure, su Android, con l'impronta: in quel caso è protetta da una chiave dell'Android Keystore
+che il telefono usa solo dopo il riconoscimento (plugin ufficiale `biometric`). Il blocco dopo 5 minuti toglie la chiave
+dalla memoria. `archivio.js` apre l'archivio prima di caricare `app.js`; sul sito non viene usato.
+Prove: `cd src-tauri && cargo test`.

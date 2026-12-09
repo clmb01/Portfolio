@@ -21,3 +21,11 @@ serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
 tauri = { version = "2.13.0" }
 tauri-plugin-log = "2"
+aes-gcm = "0.10"
+argon2 = "0.5"
+base64 = "0.22"
+rand = "0.8"
+zeroize = "1"
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-biometric = "2.5"

@@ -5,12 +5,32 @@
 const $ = id => document.getElementById(id);
 const MESI = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic'];
 const MESI_LUNGHI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+// 09/12/2026: nell'app Tauri i dati non stanno in localStorage ma nell'archivio cifrato, aperto da archivio.js
+// prima di questo file; qui restano in memoria e ogni modifica viene risalvata (cifrata) poco dopo.
+// Solo il tema resta in localStorage: serve prima dello sblocco per non avere il lampo di colore.
+const NELL_APP = !!window.__TAURI__;
+const invoke = NELL_APP ? window.__TAURI__.core.invoke : null;
+const memoria = window.archivioDati || {};
+let salvaTimer = null;
+function salvaArchivio(subito) {
+  if (!window.archivioAperto) return Promise.resolve(); // prima della password l'archivio non esiste ancora
+  clearTimeout(salvaTimer);
+  const salva = () => invoke('archivio_salva', { dati: JSON.stringify(memoria) }).catch(e => toast('Dati non salvati sul dispositivo: ' + e, true));
+  if (subito) return salva();
+  salvaTimer = setTimeout(salva, 300);
+  return Promise.resolve();
+}
+const inArchivio = k => NELL_APP && k !== 'theme';
 const store = {
-  get(k, def) { try { const v = localStorage.getItem('fin_' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; } },
+  get(k, def) {
+    if (inArchivio(k)) { try { return memoria[k] === undefined ? def : JSON.parse(memoria[k]); } catch (e) { return def; } }
+    try { const v = localStorage.getItem('fin_' + k); return v === null ? def : JSON.parse(v); } catch (e) { return def; }
+  },
   // 08/12/2026: se la memoria è piena libero le copie che si possono riscaricare e riprovo; se perfino la
   // coda offline o l'accesso non si salvano, lo dico invece di perdere i dati in silenzio
   set(k, v) {
     const testo = JSON.stringify(v);
+    if (inArchivio(k)) { memoria[k] = testo; salvaArchivio(); return true; }
     try { localStorage.setItem('fin_' + k, testo); return true; } catch (e) { /* memoria piena */ }
     ['an', 'rend', 'st1', 'st2', 'stats', 'cat', 'cc', 'gc'].forEach(c => { if (c !== k) try { localStorage.removeItem('fin_' + c); } catch (e) {} });
     try { localStorage.setItem('fin_' + k, testo); return true; } catch (e) {
@@ -19,7 +39,10 @@ const store = {
       return false;
     }
   },
-  del(k) { try { localStorage.removeItem('fin_' + k); } catch (e) {} }
+  del(k) {
+    if (inArchivio(k)) { delete memoria[k]; salvaArchivio(); return; }
+    try { localStorage.removeItem('fin_' + k); } catch (e) {}
+  }
 };
 const fmtEur = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
 const fmtEur0 = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
@@ -201,7 +224,10 @@ window.addEventListener('popstate', () => { if (setupInStoria) { setupInStoria =
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setup').classList.contains('hidden')) tornaIndietro(); });
 $('cfgSave').onclick = async () => {
   const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
-  if (!url && !key) { ['cfg', 'init', 'stats', 'queue', 'tok', 'auth'].forEach(store.del); location.reload(); return; }
+  if (!url && !key) {
+    if (NELL_APP) { await invoke('archivio_elimina'); location.reload(); return; } // nell'app: via tutto l'archivio
+    ['cfg', 'init', 'stats', 'queue', 'tok', 'auth'].forEach(store.del); location.reload(); return;
+  }
   if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) { $('cfgMsg').textContent = 'L\'URL deve essere quello dell\'App web e finire con /exec.'; return; }
   $('cfgSave').disabled = true; $('cfgMsg').textContent = 'Verifica in corso…';
   const prev = store.get('cfg', null);
@@ -3008,6 +3034,7 @@ const nomeDispositivo = () => (/Android/i.test(navigator.userAgent) ? 'Android' 
 const accLocale = () => store.get('auth', null); // { utente, sale, verif, bio, bioNo }
 
 async function bioDisponibile() {
+  if (NELL_APP) { try { return await invoke('impronta_disponibile'); } catch (e) { return false; } } // impronta di Android, non WebAuthn
   try { return !!(window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (e) { return false; }
 }
 
@@ -3043,12 +3070,15 @@ function sblocca() {
 }
 function blocca() {
   if (!accLocale()) return; // accesso non configurato su questo dispositivo
+  // nell'app: salvo, tolgo la chiave dalla memoria e riparto da archivio.js (password o impronta)
+  if (NELL_APP && window.archivioAperto) { salvaArchivio(true).then(() => invoke('archivio_chiudi')).then(() => location.reload()); return; }
   accessoOk = false;
   mostraBlocco('accedi');
 }
 
 /* --- avvio --- */
 async function avviaConAccesso() {
+  if (NELL_APP && window.archivioAperto && accLocale()) { sblocca(); return; } // la password l'ha già chiesta archivio.js
   if (accLocale()) { mostraBlocco('accedi'); return; }
   try {
     const st = await api('authStato');
@@ -3077,6 +3107,7 @@ $('lockForm').onsubmit = async ev => {
       sale = nuovoSale();
       const dk = await derivaDk(pwd, sale);
       r = await api('authCrea', { utente, sale, dk, dispositivo: nomeDispositivo() });
+      await archivioConPassword(pwd);
       await accessoRiuscito(r, utente, sale, dk);
     } else {
       const loc = accLocale();
@@ -3091,10 +3122,12 @@ $('lockForm').onsubmit = async ev => {
             store.set('tok', r.token);
             r = await api('cambiaPassword', { dkVecchia: dk, saleNuovo, dkNuova, dispositivo: nomeDispositivo() });
             sale = saleNuovo;
+            await archivioConPassword(pwd);
             await accessoRiuscito(r, utente, sale, dkNuova);
             return;
           } catch (e2) { /* aggiornamento non riuscito: entro comunque con la protezione vecchia */ }
         }
+        await archivioConPassword(pwd);
         await accessoRiuscito(r, utente, sale, dk);
       } catch (e) {
         // offline: verifico la password con l'impronta locale salvata all'ultimo accesso (il gettone resta quello di prima)
@@ -3111,6 +3144,14 @@ $('lockForm').onsubmit = async ev => {
     btn.disabled = false; btn.textContent = modoLock === 'crea' ? 'Crea accesso' : 'Accedi';
   }
 };
+// 09/12/2026: nell'app l'archivio cifrato usa la stessa password dell'accesso. La prima volta lo crea;
+// le volte dopo lo riavvolge con la password appena verificata dallo script (anche se cambiata altrove).
+async function archivioConPassword(pwd) {
+  if (!NELL_APP) return;
+  if (window.archivioAperto) { await invoke('archivio_imposta_password', { password: pwd }); return; }
+  await invoke('archivio_crea', { password: pwd, dati: JSON.stringify(memoria) });
+  window.archivioAperto = true;
+}
 async function accessoRiuscito(r, utente, sale, dk) {
   store.set('tok', r.token);
   const prima = accLocale() || {};
@@ -3122,6 +3163,7 @@ async function accessoRiuscito(r, utente, sale, dk) {
 
 /* --- impronta --- */
 async function attivaImpronta() {
+  if (NELL_APP) { await invoke('archivio_impronta', { attiva: true }); store.set('auth', Object.assign({}, accLocale(), { bio: 'app', bioNo: false })); return; }
   const a = accLocale();
   const cred = await navigator.credentials.create({ publicKey: {
     challenge: crypto.getRandomValues(new Uint8Array(32)),
@@ -3135,6 +3177,12 @@ async function attivaImpronta() {
 async function sbloccaConImpronta() {
   const a = accLocale();
   if (!a || !a.bio || accessoOk) return;
+  if (NELL_APP) {
+    // sessione scaduta: l'impronta non basta, lo script vuole la password
+    if (!store.get('tok', null)) { mostraBlocco('accedi', 'Sessione scaduta: entra con la password.'); return; }
+    try { await invoke('archivio_apri_impronta'); sblocca(); } catch (e) { $('lockMsg').textContent = 'Impronta non riuscita: usa la password.'; }
+    return;
+  }
   try {
     await navigator.credentials.get({ publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
@@ -3185,7 +3233,9 @@ async function renderAccesso() {
   };
   fill($('accAzioni'), [
     el('button', { class: 'btn ghost', type: 'button', onclick: () => { closeSetup(); blocca(); } }, 'Blocca ora'),
-    a.bio ? el('button', { class: 'btn ghost', type: 'button', onclick: () => { store.set('auth', Object.assign({}, a, { bio: null, bioNo: true })); toast('Impronta disattivata'); renderAccesso(); } }, 'Disattiva impronta')
+    a.bio ? el('button', { class: 'btn ghost', type: 'button', onclick: async () => {
+      if (NELL_APP) try { await invoke('archivio_impronta', { attiva: false }); } catch (e) { toast('Errore: ' + e, true); return; }
+      store.set('auth', Object.assign({}, a, { bio: null, bioNo: true })); toast('Impronta disattivata'); renderAccesso(); } }, 'Disattiva impronta')
       : bioOk ? el('button', { class: 'btn ghost', type: 'button', onclick: async () => {
         try { await attivaImpronta(); toast('Impronta attivata'); } catch (e) { toast('Impronta non attivata', true); } renderAccesso(); } }, 'Attiva impronta') : null,
     el('button', { class: 'btn ghost', type: 'button', onclick: () => $('pwdForm').classList.toggle('hidden') }, 'Cambia password'),
@@ -3204,6 +3254,7 @@ $('pwdForm').onsubmit = async ev => {
     const r = await api('cambiaPassword', { dkVecchia, saleNuovo, dkNuova, dispositivo: nomeDispositivo() });
     store.set('tok', r.token);
     store.set('auth', Object.assign({}, accLocale(), { sale: saleNuovo, verif: await sha256(dkNuova + ':locale') }));
+    await archivioConPassword(nuova);
     ['pwdOld', 'pwdNew', 'pwdNew2'].forEach(id => { $(id).value = ''; });
     $('pwdForm').classList.add('hidden'); msg.textContent = '';
     toast('Password cambiata: gli altri dispositivi dovranno accedere di nuovo');
