@@ -441,3 +441,31 @@ body.senza-barra{padding-bottom:0}
 @keyframes pannello{from{transform:translateX(40px);opacity:0}}
 @keyframes popup{from{transform:translate(-50%,-46%);opacity:0}}
 @media (prefers-reduced-motion:reduce){.foglio-velo,.view.foglio{animation:none!important}}
+
+/* 09/12/2026: Finanziamenti (tavole M-*) e patrimonio netto */
+.barra--teal>span{background:var(--teal)}
+.fin-riga{display:block;text-decoration:none;color:inherit}
+.fin-vuoto{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.fin-quote{display:flex;height:14px;border-radius:999px;overflow:hidden;margin:12px 0 8px}
+.fin-leg{font-size:13px;font-weight:800}
+.tasto-testo--blu{background:var(--blu);box-shadow:0 3px 0 var(--blu-bordo);color:var(--blu-inchiostro)}
+#fin .griglia .tasto-testo{justify-content:center;text-decoration:none}
+.fin-tabella td,.fin-tabella th{text-align:right}.fin-tabella td:first-child,.fin-tabella th:first-child{text-align:left}
+.fin-tabella tr.fin-ora td{font-weight:900}
+.fin-importo-riga{align-items:baseline;gap:6px;margin:6px 0 10px}
+.fin-importo-riga>span{font-size:22px;font-weight:900;color:var(--muto)}
+.fin-importo{flex:1;min-width:0;border:0;background:transparent;color:var(--testo);font:900 40px/1.1 Inter,system-ui,sans-serif;letter-spacing:-.02em;padding:0;outline:none;font-variant-numeric:tabular-nums}
+.fin-risparmio{border:2px solid var(--verde);box-shadow:0 5px 0 var(--verde-bordo)}
+.fin-frase{margin:10px 0 0;font-size:14px;font-weight:700;line-height:1.4}
+.fin-confronto{margin-top:12px;font-size:13px;font-weight:800}
+.fin-modulo{display:flex;flex-direction:column;gap:12px}
+.fin-modulo select{height:46px;border-radius:12px;border:0;background:var(--incavo);padding:0 12px;font:700 15px Inter,system-ui,sans-serif;color:var(--testo)}
+.fin-unita{flex:none;padding:3px;width:150px}.fin-unita button{height:40px;padding:0 10px;font-size:13px}
+.fin-trovate{background:var(--verde-tenue);box-shadow:none}.fin-trovate--no{background:var(--giallo-tenue)}
+.pat-netto-leg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:8px;font-size:12px;font-weight:700;color:var(--muto)}
+.pat-netto-leg b{display:block;font-size:14px;color:var(--testo)}.pat-netto-leg i{font-style:normal}
+.pat-debiti{display:flex;justify-content:space-between;align-items:center;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--rosso-tenue);color:var(--testo);text-decoration:none;font-size:13px;font-weight:800}
+.pat-debiti b{font-size:16px;font-weight:900;color:var(--rosso-testo)}
+.pat-beni{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.pat-bene .input{flex:1;min-width:0}
+.fin-modulo .fila .input{flex:1;min-width:0}
