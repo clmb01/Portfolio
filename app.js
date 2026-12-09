@@ -306,7 +306,7 @@ async function refreshAll(manual) {
 /* ======================= Navigazione ======================= */
 const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
-  'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
+  'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', 'an-730': 'Spese per il 730', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
 function go(v) {
   S.view = v;
@@ -527,6 +527,7 @@ $('save').onclick = async () => {
     if (codaAttiva()) throw new NetError('in coda'); // c'è già qualcosa in attesa: mantengo l'ordine
     const r = await api('add', { data: payload, cid });
     toast('Salvata #' + r.id + ' · ' + eur(payload.importo));
+    avvisoBudget(payload);
     S.cfg.recent = r.recent;
     afterSave(payload);
     datiCambiati();
@@ -534,12 +535,33 @@ $('save').onclick = async () => {
     if (e instanceof NetError) {
       accoda({ t: 'add', cid, data: payload });
       toast(msgCoda(e, 'Salvata'));
+      avvisoBudget(payload);
       afterSave(payload);
     } else toast('Errore: ' + e.message, true);
   } finally {
     F.busy = false; $('save').textContent = 'Salva operazione'; validate();
   }
 };
+/* ---- Avviso budget (09/12/2026) ----
+   Dopo un'uscita controllo il budget della categoria nel mese dell'operazione (budget e operazioni di Analisi,
+   se già scaricate): avviso quando si passa l'80% e quando si supera il tetto. */
+function avvisoBudget(op) {
+  if (!S.an) return;
+  // l'operazione appena salvata entra subito nell'elenco (fino al prossimo scaricamento): due spese di fila contano entrambe
+  const prima0 = op.importo < 0 ? anOps() : null;
+  S.an.ops.push([op.data, op.conto, op.importo, op.categoria, padreOf[op.categoria] || '', op.descrizione]);
+  anCache.ops = null;
+  if (!prima0) return;
+  const padre = padreOf[op.categoria], tetto = (S.an.imp.budget || {})[padre];
+  if (!padre || !(tetto > 0) || escluse().has(padre)) return;
+  const k = mk(Number(op.data.slice(0, 4)), Number(op.data.slice(5, 7)));
+  const prima = prima0.filter(o => o.k === k && o.pad === padre && o.imp < 0 && spesa(o)).reduce((t, o) => t - o.imp, 0);
+  const dopo = prima - op.importo, mese = MESI_LUNGHI[k % 12].toLowerCase();
+  let msg = '';
+  if (prima <= tetto && dopo > tetto) msg = '⚠ Budget di ' + padre + ' superato: ' + eur0(dopo) + ' su ' + eur0(tetto) + ' a ' + mese;
+  else if (prima < tetto * 0.8 && dopo >= tetto * 0.8) msg = 'Hai usato il ' + Math.round(dopo / tetto * 100) + '% del budget di ' + padre + ' (' + eur0(dopo) + ' su ' + eur0(tetto) + ')';
+  if (msg) setTimeout(() => toast(msg, dopo > tetto), 2700); // dopo il messaggio "Salvata"
+}
 /* ---- Modifica di un'operazione ---- */
 S.edit = null; // { row, id } dell'operazione in modifica
 function datiCambiati() { // grafici e analisi si ricaricano alla prossima apertura
@@ -2133,14 +2155,15 @@ const AN_DESC = {
   'an-stag': 'Mostra quanto spendi (o incassi) in media in ogni mese dell\'anno, per scoprire i mesi più cari e prepararti in anticipo. Puoi scegliere quali anni entrano nella media e quale anno sovrapporre.',
   'an-tasso': 'La percentuale delle entrate che riesci a mettere da parte: (entrate − uscite) / entrate. Le barre sono i singoli mesi, la linea la media degli ultimi 12 mesi, che toglie gli alti e bassi.',
   'an-budget': 'Fissa un tetto di spesa mensile per categoria e controlla quanto ne hai già usato nel mese scelto. Accanto trovi la media degli ultimi 6 mesi per decidere un budget realistico.',
-  'an-proj': 'Stima quanto avrai speso a fine mese: alle uscite registrate finora aggiunge quanto spendi di solito nei giorni che restano, calcolato sugli ultimi 6 mesi. Sotto trovi i dati reali e quelli usati per la previsione.'
+  'an-proj': 'Stima quanto avrai speso a fine mese: alle uscite registrate finora aggiunge quanto spendi di solito nei giorni che restano, calcolato sugli ultimi 6 mesi. Sotto trovi i dati reali e quelli usati per la previsione.',
+  'an-730': 'Somma le spese dell\'anno che possono servire per la dichiarazione dei redditi (mediche, farmacia, scuola, sport dei figli, interessi del mutuo…). Scegli tu quali sottocategorie contano: la scelta resta salvata. Il CSV è pronto da dare al CAF o al commercialista.'
 };
 function renderAn() {
   if (!S.an) return;
   chartDefaults();
   const v = S.view;
   const fn = { 'an-cf': anCashFlow, 'an-saldo': anSaldo, 'an-fisse': anFisse, 'an-ric': anRicorrenti, 'an-cat': anCategoria,
-    'an-yoy': anYoY, 'an-stag': anStagionalita, 'an-tasso': anTasso, 'an-budget': anBudget, 'an-proj': anProiezione }[v];
+    'an-yoy': anYoY, 'an-stag': anStagionalita, 'an-tasso': anTasso, 'an-budget': anBudget, 'an-proj': anProiezione, 'an-730': an730 }[v];
   $('anDesc').textContent = AN_DESC[v] || '';
   fill($('anFiltri'), []);
   if (fn) fn();
@@ -2562,6 +2585,44 @@ function anBudget() {
             inp));
       }) : el('div', { class: 'note' }, 'Nessuna uscita recente.')),
       el('p', { class: 'note' }, 'Il budget vale per ogni mese. La barra è verde finché resti sotto il tetto e arancione quando lo superi. ' + notaEscluse()))
+  ]);
+}
+
+/* 11 ─ Spese per il 730 (09/12/2026) ─────────────────────────────── */
+// proposta iniziale delle sottocategorie detraibili; poi decide l'utente (store 'detraibili')
+const DETRAIBILI_RE = /medic|farmac|sanit|salute|dentist|ottic|occhial|visit|esami|analisi clin|psicolog|fisioter|ospedal|veterinar|scuol|universit|asilo|mensa|libri di testo|\bsport|palestr|mutuo|interess|assicuraz|funeral|donazion|abbonamento (bus|treno|tram|metro|atm|trasport)/i;
+function an730() {
+  const U = S.anUi, ops = anOps();
+  const anni = [...new Set(ops.map(o => o.y))].sort((a, b) => b - a);
+  // di solito si prepara il 730 dell'anno prima
+  if (!U.anno730 || anni.indexOf(Number(U.anno730)) < 0) U.anno730 = String(anni.indexOf(anOggi().y - 1) >= 0 ? anOggi().y - 1 : anni[0] || anOggi().y);
+  fill($('anFiltri'), [sel('an730Anno', anni.map(a => [String(a), 'Anno ' + a]), U.anno730, x => { U.anno730 = x; renderAn(); }, 'Anno')]);
+  const y = Number(U.anno730);
+  const usc = ops.filter(o => o.y === y && o.imp < 0 && spesa(o)); // senza giroconti e categorie escluse (Investimenti…)
+  const tot = {};
+  usc.forEach(o => { tot[o.fig] = (tot[o.fig] || 0) - o.imp; });
+  const scelte = store.get('detraibili', null);
+  const det = new Set(scelte || Object.keys(tot).filter(f => DETRAIBILI_RE.test(f) || /salute|sanit|medic/i.test(padreOf[f] || '')));
+  const cambia = f => { det.has(f) ? det.delete(f) : det.add(f); store.set('detraibili', [...det]); renderAn(); };
+  const voci = Object.keys(tot).sort((a, b) => det.has(b) - det.has(a) || tot[b] - tot[a]);
+  const sel730 = usc.filter(o => det.has(o.fig)).sort((a, b) => a.d.localeCompare(b.d));
+  const somma = sel730.reduce((t, o) => t - o.imp, 0);
+  fill($('anBody'), [
+    el('div', { class: 'kpis' },
+      kpi('Spese scelte', eur(somma), sel730.length + ' operazioni nel ' + y, 'var(--s2)'),
+      kpi('Detrazione indicativa', eur0(somma * 0.19), '19% del totale, senza franchigie né tetti')),
+    el('div', { class: 'an-grid' },
+      card('', el('p', { class: 'ct' }, 'Sottocategorie'),
+        el('p', { class: 'cs' }, 'Tocca una sottocategoria per includerla o toglierla. Le uscite dell\'anno, dalla più alta.'),
+        voci.length ? el('div', { class: 'chips' }, voci.map(f => chip(f + ' · ' + eur0(tot[f]), det.has(f), () => cambia(f)))) : el('div', { class: 'note' }, 'Nessuna uscita nel ' + y + '.')),
+      card('', el('p', { class: 'ct' }, 'Operazioni incluse'),
+        sel730.length ? [
+          el('button', { class: 'chip sm', type: 'button', onclick: () => esportaCsv(sel730, 'spese-730-' + y) }, 'Esporta CSV'),
+          el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
+            el('thead', null, el('tr', null, el('th', null, 'Data'), el('th', null, 'Sottocategoria'), el('th', null, 'Descrizione'), el('th', { class: 'num' }, 'Importo'))),
+            el('tbody', null, sel730.map(o => el('tr', null, el('td', null, fmtD(o.d)), el('td', null, o.fig), el('td', null, o.desc || ''), el('td', { class: 'num' }, eur(-o.imp)))))))
+        ] : el('div', { class: 'note' }, 'Nessuna operazione scelta.'))),
+    el('p', { class: 'note' }, 'Cifre indicative: la detrazione vera dipende dalle regole di ogni voce (per esempio la franchigia di 129,11 € sulle spese sanitarie e i tetti per scuola e sport) e dai pagamenti tracciabili. Controlla sempre con il CAF o con il commercialista.')
   ]);
 }
 
@@ -3306,14 +3367,14 @@ function filtraCerca() {
   });
 }
 
-function esportaCsv(lista) {
+function esportaCsv(lista, nome) {
   const q = v => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
   // 08/12/2026: un testo che inizia con = + - @ diventerebbe una formula aprendo il file con Excel
   const t = v => { v = String(v === null || v === undefined ? '' : v); return q(/^[=+\-@]/.test(v) ? "'" + v : v); };
   const righe = [['ID', 'Data', 'Conto', 'Importo', 'Categoria', 'Sottocategoria', 'Descrizione', 'Extra'].map(q).join(';')]
     .concat(lista.map(o => [q(o.id), q(fmtD(o.d)), t(o.conto), q(String(o.imp).replace('.', ',')), t(o.pad), t(o.fig), t(o.desc), t(o.extra)].join(';')));
   const blob = new Blob(['﻿' + righe.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-  const a = el('a', { href: URL.createObjectURL(blob), download: 'ricerca-operazioni-' + S.an.oggi + '.csv' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: (nome || 'ricerca-operazioni') + '-' + S.an.oggi + '.csv' });
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   toast('Esportate ' + lista.length + ' operazioni in CSV');
 }
