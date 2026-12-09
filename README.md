@@ -39,3 +39,8 @@ Nell'app i dati non stanno in localStorage ma in `archivio.json`, nella cartella
 che il telefono usa solo dopo il riconoscimento (plugin ufficiale `biometric`). Il blocco dopo 5 minuti toglie la chiave
 dalla memoria. `archivio.js` apre l'archivio prima di caricare `app.js`; sul sito non viene usato.
 Prove: `cd src-tauri && cargo test`.
+
+## Prove e controlli automatici (09/12/2026)
+- `npm run prove` – calcoli che toccano i soldi (importi, estratti conto, XIRR), con `app.js` caricato fuori dal browser (`prove/`)
+- `vendor/SHA256SUMS` – impronte delle librerie: se un file in `vendor/` cambia, le verifiche falliscono (dopo un aggiornamento voluto: `cd vendor && sha256sum *.js > SHA256SUMS`)
+- GitHub Actions: **Verifiche** a ogni push; **App** crea l'APK di prova per Android (scaricabile dalla pagina dell'esecuzione) e, a richiesta, gli installatori per computer
