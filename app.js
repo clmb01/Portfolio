@@ -350,8 +350,8 @@ function tornaAlGenitore() { const g = genitore(S.view); delete S.da[S.view]; go
 // della cronologia; le schede in basso la sostituiscono, così dalla Home "indietro" esce dall'app come prima.
 function indietro() { if (history.state && history.state.vista === S.view) history.back(); else tornaAlGenitore(); }
 /* 09/12/2026: su schermo largo alcune viste si aprono sopra la pagina invece di sostituirla:
-   un pannello a destra (profilo, dettaglio) o un popup centrato (nuova operazione, chiusura, controlli). */
-const FOGLI = { profilo: 'pannello', det: 'pannello', rapido: 'popup', chiusura: 'popup', chiusa: 'popup', carte: 'popup' };
+   un pannello a destra (dettaglio) o un popup centrato (profilo, nuova operazione, chiusura, controlli). */
+const FOGLI = { profilo: 'popup', det: 'pannello', rapido: 'popup', chiusura: 'popup', chiusa: 'popup', carte: 'popup' };
 const largo = () => window.matchMedia && window.matchMedia('(min-width:1024px)').matches;
 function go(v, tornando) {
   if (!tornando && S.view && S.view !== v && VISTE_RADICE.indexOf(v) < 0) S.da[v] = S.view;
