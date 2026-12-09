@@ -421,3 +421,22 @@ body.senza-barra{padding-bottom:0}
   .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
   #pat .griglia{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* 09/12/2026: fogli su schermo largo: pannello a destra (profilo, dettaglio) o popup centrato
+   (nuova operazione, chiusura del mese, controlli) sopra la pagina, che resta visibile sotto il velo. */
+.foglio-velo{display:none}
+@media (min-width:1024px){
+  .foglio-velo:not(.hidden){display:block;position:fixed;inset:0;z-index:40;background:rgba(18,17,15,.55);backdrop-filter:blur(2px);animation:velo .18s ease-out}
+  .view.foglio{position:fixed;z-index:41;overflow-y:auto;overscroll-behavior:contain;background:var(--fondo);padding:0;max-width:none;margin:0}
+  .view.foglio[data-foglio="pannello"]{top:0;right:0;bottom:0;width:min(520px,100vw - 248px);box-shadow:-1px 0 0 var(--bordo),-24px 0 48px rgba(0,0,0,.35);animation:pannello .22s ease-out}
+  .view.foglio[data-foglio="popup"]{top:50%;left:calc(50% + 124px);transform:translate(-50%,-50%);width:520px;max-height:calc(100vh - 64px);border-radius:28px;box-shadow:0 6px 0 var(--bordo),0 30px 80px rgba(0,0,0,.45);animation:popup .2s ease-out}
+  .view.foglio .pagina{max-width:none;padding:24px 28px 28px}
+  .view.foglio .pagina>*{max-width:none}
+  .view.foglio .pagina--rapido{min-height:0}
+  .view.foglio .pagina--con-barra{padding-bottom:28px}
+  #v-rapido.foglio .pagina{max-width:none}
+}
+@keyframes velo{from{opacity:0}}
+@keyframes pannello{from{transform:translateX(40px);opacity:0}}
+@keyframes popup{from{transform:translate(-50%,-46%);opacity:0}}
+@media (prefers-reduced-motion:reduce){.foglio-velo,.view.foglio{animation:none!important}}

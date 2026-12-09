@@ -235,6 +235,9 @@ window.addEventListener('popstate', () => {
   else if (history.state && history.state.vista) history.back(); // voci rimaste da pagine interne già chiuse
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setup').classList.contains('hidden')) tornaIndietro(); });
+// foglio aperto su schermo largo: Esc o clic sul velo lo chiudono come il tasto Indietro
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('con-foglio') && $('setup').classList.contains('hidden') && (!$('preferiti') || $('preferiti').classList.contains('hidden'))) indietro(); });
+$('foglioVelo').onclick = () => indietro();
 $('cfgSave').onclick = async () => {
   const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
   if (!url && !key) {
@@ -346,8 +349,16 @@ function tornaAlGenitore() { const g = genitore(S.view); delete S.da[S.view]; go
 // 09/12/2026: il tasto Indietro del telefono (e del browser) fa come la freccia: ogni pagina interna è una voce
 // della cronologia; le schede in basso la sostituiscono, così dalla Home "indietro" esce dall'app come prima.
 function indietro() { if (history.state && history.state.vista === S.view) history.back(); else tornaAlGenitore(); }
+/* 09/12/2026: su schermo largo alcune viste si aprono sopra la pagina invece di sostituirla:
+   un pannello a destra (profilo, dettaglio) o un popup centrato (nuova operazione, chiusura, controlli). */
+const FOGLI = { profilo: 'pannello', det: 'pannello', rapido: 'popup', chiusura: 'popup', chiusa: 'popup', carte: 'popup' };
+const largo = () => window.matchMedia && window.matchMedia('(min-width:1024px)').matches;
 function go(v, tornando) {
   if (!tornando && S.view && S.view !== v && VISTE_RADICE.indexOf(v) < 0) S.da[v] = S.view;
+  // la pagina che resta visibile sotto il foglio: quella da cui lo si apre (o quella sotto il foglio precedente)
+  const foglio = largo() && FOGLI[v] ? FOGLI[v] : '';
+  if (foglio) { const d = S.da[v]; S.sottoFoglio = d && !FOGLI[d] ? d : (S.sottoFoglio || 'home'); }
+  const sotto = foglio ? S.sottoFoglio : v;
   try {
     if (VISTE_RADICE.indexOf(v) >= 0 || tornando) { if (history.state && history.state.vista) history.replaceState({ vista: v }, ''); }
     else if (S.view !== v) history.pushState({ vista: v }, '');
@@ -355,17 +366,25 @@ function go(v, tornando) {
   S.view = v;
   const radice = VISTE_RADICE.indexOf(v) >= 0;
   $('btnBack').classList.toggle('hidden', radice); $('btnMenu').classList.toggle('hidden', !radice);
-  const scheda = schedaDi(v);
+  const scheda = schedaDi(sotto);
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.view === scheda) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.querySelectorAll('.drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  document.body.classList.toggle('in-home', v === 'home' || v === 'mov' || v === 'rapido' || v === 'pat' || v === 'profilo' || v === 'det' || v === 'chiusura' || v === 'chiusa' || v === 'carte' || v === 'cat' || v === 'conto'); // pagine con la propria intestazione
-  document.body.classList.toggle('senza-barra', ['rapido', 'profilo', 'chiusura', 'chiusa', 'carte'].indexOf(v) >= 0);
+  document.body.classList.toggle('in-home', ['home', 'mov', 'rapido', 'pat', 'profilo', 'det', 'chiusura', 'chiusa', 'carte', 'cat', 'conto'].indexOf(sotto) >= 0); // pagine con la propria intestazione
+  document.body.classList.toggle('senza-barra', ['rapido', 'profilo', 'chiusura', 'chiusa', 'carte'].indexOf(sotto) >= 0);
+  document.body.classList.toggle('con-foglio', !!foglio);
+  if (foglio) { $('btnBack').classList.toggle('hidden', VISTE_RADICE.indexOf(sotto) >= 0); $('btnMenu').classList.toggle('hidden', VISTE_RADICE.indexOf(sotto) < 0); }
   if (v !== 'mov' && S.elim) confermaEliminazione();
   if ($('preferiti')) $('preferiti').classList.add('hidden'); // uscendo da Movimenti l'eliminazione parte subito
   const n = nomeUtente(); if (n) $('btnMenu').textContent = $('navAvatar').textContent = n[0];
   const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
-  ['home', 'analisi', 'mov', 'rapido', 'profilo', 'det', 'chiusura', 'chiusa', 'carte', 'conto', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
-  $('title').textContent = TITLES[v];
+  const sezSotto = sotto.indexOf('an-') === 0 ? 'an' : sotto;
+  ['home', 'analisi', 'mov', 'rapido', 'profilo', 'det', 'chiusura', 'chiusa', 'carte', 'conto', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => {
+    const sez = $('v-' + k); sez.classList.toggle('hidden', k !== sezione && k !== sezSotto);
+    sez.classList.toggle('foglio', !!foglio && k === sezione); if (foglio && k === sezione) sez.dataset.foglio = foglio;
+    if (k === sezione && foglio) { sez.setAttribute('role', 'dialog'); sez.setAttribute('aria-modal', 'true'); } else { sez.removeAttribute('role'); sez.removeAttribute('aria-modal'); }
+  });
+  $('foglioVelo').classList.toggle('hidden', !foglio);
+  $('title').textContent = TITLES[sotto] || TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
   else if (v === 'cc') loadConti(true);
