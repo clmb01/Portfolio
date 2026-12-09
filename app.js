@@ -948,9 +948,17 @@ function makeChart(id, config) {
   config.plugins = (config.plugins || []).concat(crosshair);
   S.charts[id] = new Chart($(id), config);
 }
+/* 09/12/2026: senza dati (tutto a zero) Chart.js disegna un asse -1…1 a passi di 0,2 e le etichette
+   arrotondate si ripetono ("1 €, 1 €"): do un intervallo minimo all'asse e tolgo i valori con la stessa etichetta. */
+function assePulito(fmt, vuoto) {
+  return {
+    afterDataLimits: ax => { const d = ax.getMinMax(false); if ((!isFinite(d.min) || !isFinite(d.max) || (Math.abs(d.min) < 1e-9 && Math.abs(d.max) < 1e-9)) && ax.options.min === undefined && ax.options.max === undefined) { ax.min = 0; ax.max = vuoto; } },
+    afterBuildTicks: ax => { const visti = new Set(); ax.ticks = ax.ticks.filter(t => { const l = fmt(t.value); if (visti.has(l)) return false; visti.add(l); return true; }); }
+  };
+}
 function yEuro(extra) {
   return Object.assign({ grid: { color: css('--grid'), drawTicks: false }, border: { display: false },
-    ticks: { padding: 8, maxTicksLimit: 6, callback: v => eurShort(v) } }, extra || {});
+    ticks: { padding: 8, maxTicksLimit: 6, callback: v => eurShort(v) } }, assePulito(eurShort, 100), extra || {});
 }
 const xCat = () => ({ grid: { display: false }, border: { color: css('--line') }, ticks: { maxRotation: 0, autoSkipPadding: 12 } });
 const ttEur = { callbacks: { label: c => ' ' + c.dataset.label + ': ' + eur(c.parsed.y) } };
@@ -3849,7 +3857,7 @@ function anTasso() {
     Object.assign({ label: 'Mese', data: mensile, backgroundColor: mensile.map(v => v !== null && v < 0 ? css('--s2') : css('--in')), order: 2 }, barOpts),
     lineDs('Media 12 mesi', m12, css('--giallo'), { order: 1 })] },
     options: { interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: { grid: { color: css('--grid'), drawTicks: false }, border: { display: false },
-      ticks: { padding: 8, maxTicksLimit: 6, callback: v => v + '%' } } },
+      ticks: { padding: 8, maxTicksLimit: 6, callback: v => v + '%' }, ...assePulito(v => Math.round(v * 10) / 10 + '%', 10) } },
       plugins: { tooltip: { callbacks: { label: c => ' ' + c.dataset.label + ': ' + fmtP(c.parsed.y) } } } } });
 }
 
