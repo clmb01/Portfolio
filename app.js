@@ -143,7 +143,8 @@ window.addEventListener('offline', () => setNet(false));
 const S = {
   cfg: store.get('init', null),       // conti, categorie, frequenti, suggestions, recent
   stats: store.get('stats', null),    // aggregati, patrimonio, fonte, avvisi
-  view: 'ins',
+  view: 'mese', // 09/12/2026: l'app si apre sul racconto del mese
+  meseK: null,  // capitolo (mese) mostrato in Il mese; null = l'ultimo mese concluso
   form: { sign: -1, signTouched: false, conto: null, cat: null, padre: null, busy: false },
   excl: store.get('excl', ['Investimenti', 'FIX', 'Trasferimenti']),
   andPeriod: store.get('andPeriod', 'last12'),
@@ -304,7 +305,7 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
+const TITLES = { mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
   'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
@@ -312,7 +313,7 @@ function go(v) {
   S.view = v;
   document.querySelectorAll('#nav button, .drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
-  ['ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
+  ['mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
@@ -381,6 +382,7 @@ function setSign(s, manual) {
   // categorie, conto e Salva prendono il colore di Uscita (arancione) o Entrata (verde)
   $('v-ins').classList.toggle('mode-out', s < 0);
   $('v-ins').classList.toggle('mode-in', s > 0);
+  renderFrase();
 }
 $('sOut').onclick = () => setSign(-1, true);
 $('sIn').onclick = () => setSign(1, true);
@@ -511,7 +513,17 @@ function validate() {
   const avvisa = !descOk && (S.form.descToccata || (parseAmount($('amount').value) > 0 && F.cat));
   $('desc').classList.toggle('missing', !!avvisa);
   $('descMsg').classList.toggle('hidden', !avvisa);
+  renderFrase();
   return ok;
+}
+/* 09/12/2026: la frase che riassume l'operazione ("Oggi ho speso 3,80 € per Caffè, con Carta.") */
+function renderFrase() {
+  const F = S.form, imp = parseAmount($('amount').value), d = $('date').value;
+  const tk = (testo, vuoto, cls) => el('span', { class: 'tk' + (vuoto ? ' vuoto' : '') + (cls ? ' ' + cls : '') }, testo);
+  const oggi = new Date(), ieri = new Date(); ieri.setDate(ieri.getDate() - 1);
+  const quando = !d || d === iso(oggi) ? 'Oggi' : d === iso(ieri) ? 'Ieri' : 'Il ' + fmtD(d);
+  fill($('frase'), [quando + (F.sign < 0 ? ' ho speso ' : ' ho ricevuto '), imp > 0 ? tk(eur(imp)) : tk('quanto?', true), ' per ',
+    F.cat ? tk(F.cat, false, 'cat') : tk('cosa?', true, 'cat'), F.conto ? ', con ' : '', F.conto ? tk(F.conto) : null, '.']);
 }
 $('save').onclick = async () => {
   if (!validate()) return;
@@ -856,9 +868,11 @@ const ttEur = { callbacks: { label: c => ' ' + c.dataset.label + ': ' + eur(c.pa
 function renderStatsViews() {
   if (!S.stats) {
     ['andKpis', 'cmpKpis', 'patKpis'].forEach(k => fill($(k), [el('div', { class: 'kpi span2', style: 'grid-column:1/-1' }, el('div', { class: 'k' }, 'Caricamento dati…'))]));
+    fill($('mese'), [el('div', { class: 'note' }, 'Caricamento del capitolo…')]);
     return;
   }
   chartDefaults();
+  if (S.view === 'mese') renderMese();
   if (S.view === 'and') renderAndamento();
   if (S.view === 'cmp') renderConfronto();
   if (S.view === 'pat') renderPatrimonio();
@@ -871,6 +885,109 @@ function kpi(label, value, sub, swatch) {
   return el('div', { class: 'kpi' },
     el('div', { class: 'k' }, swatch ? el('span', { class: 'sw', style: 'background:' + swatch }) : null, label),
     el('div', { class: 'v' }, value), sub ? el('div', { class: 'dlt' }, sub) : null);
+}
+
+/* ======================= IL MESE (09/12/2026) =======================
+   Ogni mese è un capitolo: titolo, illustrazione della stagione, due righe di racconto e le voci
+   che lo hanno segnato. Usa gli stessi aggregati di Andamento, con le stesse categorie escluse. */
+function totaliMese(rows) {
+  const t = {};
+  rows.forEach(r => { const k = mk(r[0], r[1]); const o = t[k] || (t[k] = { e: 0, u: 0, cat: {} }); o.e += r[4]; o.u += r[5]; if (r[5]) o.cat[r[2]] = (o.cat[r[2]] || 0) + r[5]; });
+  return t;
+}
+function nomeMese(k) { return MESI_LUNGHI[k % 12] + ' ' + Math.floor(k / 12); }
+function renderMese() {
+  const box = $('mese'), tot = totaliMese(filtered());
+  const mesi = Object.keys(tot).map(Number).filter(k => tot[k].e || tot[k].u).sort((a, b) => a - b);
+  if (!mesi.length) { fill(box, [el('div', { class: 'note' }, 'Nessun dato: il primo capitolo si scrive con la prima operazione.')]); return; }
+  // di base l'ultimo mese concluso: quello in corso è ancora da scrivere
+  const ora = new Date(), kOra = mk(ora.getFullYear(), ora.getMonth() + 1);
+  const conclusi = mesi.filter(k => k < kOra);
+  if (S.meseK === null || mesi.indexOf(S.meseK) < 0) S.meseK = (conclusi.length ? conclusi : mesi).slice(-1)[0];
+  const k = S.meseK, i = mesi.indexOf(k), m = tot[k], ris = m.e - m.u, tasso = m.e ? ris / m.e : (ris < 0 ? -1 : 0);
+  const vai = kk => { S.meseK = kk; renderMese(); };
+
+  // confronto con la media dei 6 mesi precedenti (solo quelli con dati)
+  const prima = mesi.filter(x => x < k).slice(-6), media = {};
+  prima.forEach(x => Object.entries(tot[x].cat).forEach(([c, v]) => { media[c] = (media[c] || 0) + v / prima.length; }));
+  const voci = Object.entries(m.cat).map(([c, v]) => ({ c, v, med: media[c] || 0 })).sort((a, b) => b.v - a.v);
+  const sorpresa = prima.length ? voci.filter(x => x.med > 0 && x.v - x.med >= Math.max(20, x.med * .15)).sort((a, b) => (b.v - b.med) - (a.v - a.med))[0] : null;
+  const costante = voci.find(x => x !== sorpresa && x.med > 0 && Math.abs(x.v - x.med) <= x.med * .1) || voci.find(x => x !== sorpresa);
+
+  const titolo = !m.e && !m.u ? ['Una pagina ancora bianca.']
+    : ris < 0 ? ['Un mese in salita: hai speso ', el('mark', { class: 'neg' }, eur0(-ris)), ' più di quanto è entrato.']
+    : [tasso >= .4 ? 'Un gran mese: hai messo da parte ' : tasso >= .2 ? 'Un mese tranquillo: hai messo da parte ' : 'Un mese tirato: hai messo da parte ', el('mark', null, eur0(ris)), '.'];
+  const prec = i > 0 ? tot[mesi[i - 1]] : null, dPrec = prec ? ris - (prec.e - prec.u) : 0;
+  const testo = ['Sono entrati ', el('b', null, eur0(m.e)), ' e ne sono usciti ', el('b', null, eur0(m.u)), '. ',
+    sorpresa ? 'La voce cresciuta di più è ' + sorpresa.c + '. ' : prima.length ? 'Nessuna sorpresa nelle spese: tutto in linea con i mesi scorsi. ' : '',
+    prec && Math.abs(dPrec) >= 10 ? 'Rispetto a ' + MESI_LUNGHI[mesi[i - 1] % 12].toLowerCase() + ' hai risparmiato ' + eur0(Math.abs(dPrec)) + (dPrec > 0 ? ' in più.' : ' in meno.') : ''];
+
+  const carte = [];
+  if (sorpresa) carte.push(el('div', { class: 'carta tinta' }, el('div', { class: 'k' }, 'La sorpresa'), el('div', { class: 't' }, sorpresa.c),
+    el('div', { class: 's' }, pct((sorpresa.v - sorpresa.med) / sorpresa.med * 100) + ' sul solito')));
+  if (costante) carte.push(el('div', { class: 'carta' }, el('div', { class: 'k' }, costante.med && Math.abs(costante.v - costante.med) <= costante.med * .1 ? 'La costante' : 'La voce più grande'),
+    el('div', { class: 't' }, costante.c), el('div', { class: 's' }, eur0(costante.v) + (costante.med ? ', media ' + eur0(costante.med) : ''))));
+  const ps = patSeries();
+  if (ps && ps.tot) {
+    const j = ps.date.findIndex(d => { const [y, mm] = d.split('-').map(Number); return mk(y, mm) === k; });
+    if (j >= 0 && ps.tot[j] !== null) {
+      const d = j > 0 && ps.tot[j - 1] !== null ? ps.tot[j] - ps.tot[j - 1] : null;
+      carte.push(el('div', { class: 'carta tinta salvia larga' }, el('div', { class: 'k' }, 'Il patrimonio a fine mese'),
+        el('div', { class: 't' }, eur0(ps.tot[j])), d !== null ? el('div', { class: 's' }, signed(d) + ' rispetto al mese prima') : null));
+    }
+  }
+  if (carte.length % 2 && !carte[carte.length - 1].classList.contains('larga')) carte[carte.length - 1].classList.add('larga');
+
+  // i capitoli dell'anno: risparmio degli ultimi 12 mesi, tocca una barra per aprirlo
+  const ultimo = mesi[mesi.length - 1], fine = k >= ultimo - 11 ? ultimo : Math.min(ultimo, k + 6); // 12 mesi che contengono il capitolo
+  const anno = Array.from({ length: 12 }, (_, x) => fine - 11 + x);
+  const maxR = Math.max(1, ...anno.map(x => tot[x] ? Math.abs(tot[x].e - tot[x].u) : 0));
+  const barre = anno.map(x => {
+    const r = tot[x] ? tot[x].e - tot[x].u : 0;
+    return el('button', { type: 'button', class: (x === k ? 'on' : '') + (r < 0 ? ' neg' : ''), style: 'height:' + Math.max(6, Math.abs(r) / maxR * 100) + '%',
+      disabled: tot[x] ? null : '', title: nomeMese(x) + ': ' + signed(r), 'aria-label': nomeMese(x) + ', risparmio ' + signed(r), onclick: () => vai(x) });
+  });
+  const freccia = (dir, kk, lbl) => {
+    const b = el('button', { type: 'button', 'aria-label': lbl, disabled: kk === undefined ? '' : null, onclick: () => vai(kk) });
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="' + (dir < 0 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6') + '"/></svg>';
+    return b;
+  };
+  const scena = el('div', { class: 'mese-scena', role: 'img', 'aria-label': 'Illustrazione di ' + MESI_LUNGHI[k % 12].toLowerCase() });
+  scena.innerHTML = scenaMese(k % 12 + 1, ris);
+
+  fill(box, [
+    el('div', { class: 'mese-cap' }, el('span', null, 'Capitolo ' + (i + 1) + ' · ' + nomeMese(k)), freccia(-1, mesi[i - 1], 'Capitolo precedente'), freccia(1, mesi[i + 1], 'Capitolo successivo')),
+    el('h2', null, ...titolo),
+    scena,
+    el('p', { class: 'mese-testo' }, ...testo),
+    carte.length ? el('div', { class: 'mese-carte' }, carte) : null,
+    el('div', { class: 'mese-anno' }, el('div', { class: 'k' }, el('span', null, 'I capitoli dell\'anno'), el('span', null, 'risparmio')),
+      el('div', { class: 'capitoli' }, barre),
+      el('div', { class: 'capitoli-mesi' }, el('span', null, MESI[anno[0] % 12] + ' ' + String(Math.floor(anno[0] / 12)).slice(2)), el('span', null, MESI[fine % 12] + ' ' + String(Math.floor(fine / 12)).slice(2)))),
+    el('button', { type: 'button', class: 'btn mese-cta', onclick: () => go('ins') }, 'Scrivi la pagina di oggi', el('span', { 'aria-hidden': 'true' }, '→'))
+  ]);
+}
+/* Illustrazione del mese: paesaggio della stagione; con un mese in rosso arriva una nuvola.
+   Colori dalle variabili CSS, così segue il tema chiaro o scuro. */
+function scenaMese(mese, ris) {
+  const st = mese === 12 || mese <= 2 ? 'inverno' : mese <= 5 ? 'primavera' : mese <= 8 ? 'estate' : 'autunno';
+  const cielo = { inverno: '--p-blu', primavera: '--p-salvia', estate: '--p-giallo', autunno: '--p-arancio' }[st];
+  const f = v => 'style="fill:var(' + v + ');stroke:var(--p-ink)" stroke-width="2.5" stroke-linejoin="round"';
+  const ink = 'style="fill:none;stroke:var(--p-ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"';
+  const astro = st === 'estate' || st === 'primavera'
+    ? '<circle cx="280" cy="44" r="20" ' + f('--p-luna') + '/>' + (st === 'estate' ? '<path d="M280 12v-6M280 82v-6M248 44h-6M318 44h-6M257 21l-4-4M307 71l-4-4M303 21l4-4M253 71l-4-4" ' + ink + '/>' : '')
+    : '<circle cx="280" cy="44" r="20" style="fill:var(--p-luna)"/><circle cx="290" cy="38" r="18" style="fill:var(' + cielo + ')"/>';
+  const extra = {
+    inverno: '<circle cx="60" cy="30" r="2.4" style="fill:var(--p-ink)"/><circle cx="120" cy="54" r="2" style="fill:var(--p-ink)"/><circle cx="196" cy="24" r="2.4" style="fill:var(--p-ink)"/><circle cx="232" cy="66" r="2" style="fill:var(--p-ink)"/>',
+    primavera: '<path d="M236 116v-16M256 120v-12" ' + ink + '/><circle cx="236" cy="96" r="5" ' + f('--p-arancio') + '/><circle cx="256" cy="104" r="5" ' + f('--p-giallo') + '/>',
+    estate: '<path d="M40 40c8-9 24-9 30 0 9-2 16 5 13 12H34c-6-5 0-12 6-12z" ' + f('--p-luna') + '/>',
+    autunno: '<path d="M246 118V92" ' + ink + '/><circle cx="246" cy="84" r="14" ' + f('--p-giallo') + '/><ellipse cx="70" cy="46" rx="7" ry="3.5" transform="rotate(-30 70 46)" ' + f('--p-giallo') + '/><ellipse cx="204" cy="34" rx="7" ry="3.5" transform="rotate(25 204 34)" ' + f('--p-salvia') + '/>'
+  }[st];
+  const nuvola = ris < 0 ? '<path d="M178 58c4-12 22-14 28-4 12-2 20 8 16 18h-50c-8-2-8-12 6-14z" ' + f('--card') + '/><path d="M186 84l-4 8M200 84l-4 8M214 84l-4 8" ' + ink + '/>' : '';
+  return '<svg viewBox="0 0 350 150" aria-hidden="true"><rect width="350" height="150" style="fill:var(' + cielo + ')"/>' + astro + extra + nuvola +
+    '<path d="M0 112c50-40 110-40 160-8s90 24 190-14v60H0z" ' + f('--p-salvia') + '/>' +
+    '<path d="M0 132c70-20 150-14 220 0s100 4 130-6v24H0z" ' + f('--p-salvia2') + '/>' +
+    '<path d="M96 104V78l24-18 24 18v26z" ' + f('--p-arancio') + '/><rect x="112" y="84" width="16" height="20" rx="2" ' + f(st === 'inverno' || st === 'autunno' ? '--p-giallo' : '--p-luna') + '/></svg>';
 }
 
 /* ======================= ANDAMENTO ======================= */
@@ -3400,7 +3517,7 @@ function applyTheme(t, salva) {
   if (salva) store.set('theme', t);
   if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
   else document.documentElement.removeAttribute('data-theme');
-  $('themeColor').setAttribute('content', temaEffettivo() === 'dark' ? '#0f0f10' : '#f4f5f7');
+  $('themeColor').setAttribute('content', temaEffettivo() === 'dark' ? '#141416' : '#f2f1ec');
   document.querySelectorAll('#themeSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === t));
   if (S.view.indexOf('an-') === 0) renderAn();
   if (S.view === 'st3') renderRend();

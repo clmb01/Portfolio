@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-0W3AKH5Q6UnhruxMA1pc9FbbbfUgDdDNSgOPZqc4LVw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost https://script.google.com https://script.googleusercontent.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <!-- 08/12/2026: la pagina può caricare codice solo da sé stessa e parlare solo con lo script di Google (09/12/2026: e, nell'app Tauri, con la parte in Rust: ipc:) -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" id="themeColor" content="#f4f5f7">
+<meta name="theme-color" id="themeColor" content="#f2f1ec">
 <script>
   // applica subito il tema scelto, prima di disegnare la pagina (niente lampo di colore)
   try { var t = JSON.parse(localStorage.getItem('fin_theme')); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
@@ -15,14 +15,23 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=39">
+<link rel="stylesheet" href="styles.css?v=40">
 </head>
 <body>
 
 <!-- ============ ACCESSO (08/12/2026) ============ -->
 <section id="lock" class="lock hidden" aria-label="Accesso">
   <div class="lock-box">
-    <div class="lock-logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+    <!-- 09/12/2026: illustrazione al posto del lucchetto: la casa dei tuoi conti, di notte -->
+    <div class="lock-scena" aria-hidden="true"><svg viewBox="0 0 280 120">
+      <rect width="280" height="120" style="fill:var(--p-blu)"/>
+      <circle cx="222" cy="34" r="15" style="fill:var(--p-luna)"/><circle cx="230" cy="29" r="13" style="fill:var(--p-blu)"/>
+      <circle cx="46" cy="26" r="1.8" style="fill:var(--p-ink)"/><circle cx="150" cy="18" r="1.8" style="fill:var(--p-ink)"/><circle cx="182" cy="46" r="1.4" style="fill:var(--p-ink)"/>
+      <path d="M0 92c40-30 90-30 130-6s80 18 150-10v44H0z" style="fill:var(--p-salvia);stroke:var(--p-ink)" stroke-width="2.2"/>
+      <path d="M0 106c60-16 120-12 180 0s80 4 100-4v18H0z" style="fill:var(--p-salvia2);stroke:var(--p-ink)" stroke-width="2.2"/>
+      <path d="M100 88V66l22-16 22 16v22z" style="fill:var(--p-arancio);stroke:var(--p-ink)" stroke-width="2.2" stroke-linejoin="round"/>
+      <rect x="114" y="70" width="16" height="18" rx="2" style="fill:var(--p-giallo);stroke:var(--p-ink)" stroke-width="2.2"/>
+    </svg></div>
     <h2 id="lockTitle">Finanze</h2>
     <p id="lockSub"></p>
     <form id="lockForm" autocomplete="on">
@@ -94,14 +103,15 @@
     <button id="btnMenu" class="icon-btn" title="Menu" aria-label="Apri menu" aria-controls="drawer" aria-expanded="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
-    <h1 id="title">Nuova operazione</h1>
+    <h1 id="title">Il mese</h1>
     <button id="btnRefresh" class="icon-btn" title="Aggiorna dati" aria-label="Aggiorna dati">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>
     </button>
   </header>
 
   <nav class="nav" id="nav">
-    <button data-view="ins" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Inserisci</button>
+    <button data-view="mese" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h7M8 11h7"/></svg>Il mese</button>
+    <button data-view="ins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Inserisci</button>
     <button data-view="and"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Andamento</button>
     <button data-view="cmp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M7 4L3 8M7 4l4 4M17 20V4M17 20l-4-4M17 20l4-4"/></svg>Confronto</button>
     <button data-view="pat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Patrimonio</button>
@@ -151,8 +161,13 @@
   </div>
 
   <main class="wrap">
+    <!-- ---------- IL MESE (09/12/2026): ogni mese è un capitolo, raccontato con i dati ---------- -->
+    <section id="v-mese" class="view">
+      <div id="mese" class="mese"><div class="note">Caricamento…</div></div>
+    </section>
+
     <!-- ---------- INSERISCI ---------- -->
-    <section id="v-ins" class="view">
+    <section id="v-ins" class="view hidden">
       <div class="grid form">
         <div class="stack">
           <div id="editBar" class="edit-bar hidden" role="status">
@@ -160,6 +175,7 @@
             <button id="editCancel" class="link" type="button">Annulla</button>
           </div>
           <div class="card">
+            <p id="frase" class="frase" aria-live="polite"></p>
             <div class="seg big">
               <button id="sOut" class="out on">Uscita</button>
               <button id="sIn" class="in">Entrata</button>
@@ -495,6 +511,6 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=44"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>
