@@ -304,3 +304,25 @@ body.senza-barra{padding-bottom:0}
 .inv-prezzo__px{text-align:right;flex:none}
 .inv-prezzo__dettagli{font-size:12px;font-weight:600;color:var(--muto);display:flex;flex-direction:column;gap:4px;margin:0 0 10px;border-radius:12px}
 .inv-avviso{display:flex;gap:12px;align-items:flex-start;background:var(--giallo-tenue);font-size:13.5px;font-weight:700;line-height:1.45}
+/* Dettaglio conto (09/12/2026, tavola H-Conto) */
+.conto-saldo{display:flex;flex-direction:column;gap:12px}
+.conto-saldo__ico svg{width:46px;height:46px}
+.conto-iban{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;border-radius:12px}
+.conto-iban span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conto-ctrl{flex-wrap:nowrap;gap:10px;margin-top:10px}
+.conto-ctrl .input{flex:1}
+.conto-ctrl .bottone-piccolo{height:46px;padding:0 16px;font-size:14px}
+.conto-esito{gap:10px;margin-top:12px;font-size:15px;font-weight:900;align-items:flex-start}
+.conto-info__ico{width:30px;display:grid;place-items:center;flex:none}
+.conto-ini .input{flex:1}
+#conto .legenda{font-size:12px;font-weight:800}
+#conto .grafico text{font-size:10px;font-weight:700;fill:var(--muto)}
+#conto .griglia .tasto-testo{justify-content:center;text-decoration:none}
+.kpi .dlt.t-verde{color:var(--verde-testo)}
+/* Controlli: Salute dei dati e Giroconti (09/12/2026, tavola H-Salute) */
+.ctrl-schede{margin-bottom:14px}
+#sdBody{display:flex;flex-direction:column;gap:14px}
+.sd-sintesi{display:flex;align-items:center;gap:14px}
+.sd-sintesi__titolo{font-size:21px;font-weight:900}
+.sd-sintesi__ico{flex:none;display:grid;place-items:center}
+#sdBody .sd-sez{margin:6px 0 10px}

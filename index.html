@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="styles.css?v=40">
 <!-- 09/12/2026: design system "scuro caldo" (ds/) e il suo adattamento alle viste esistenti -->
 <link rel="stylesheet" href="ds/ds.css?v=1">
-<link rel="stylesheet" href="ds/app.css?v=10">
+<link rel="stylesheet" href="ds/app.css?v=11">
 </head>
 <body class="ds in-home">
 
@@ -193,6 +193,7 @@
     <section id="v-chiusura" class="view hidden"><div id="chiusura" class="pagina"></div></section>
     <section id="v-chiusa" class="view hidden"><div id="chiusa" class="pagina"></div></section>
     <section id="v-carte" class="view hidden"><div id="carte" class="pagina"></div></section>
+    <section id="v-conto" class="view hidden"><div id="conto" class="pagina pagina--con-barra"></div></section>
 
     <section id="v-ins" class="view hidden">
       <div class="grid form">
@@ -384,6 +385,7 @@
 
     <!-- ---------- QUADRATURA GIROCONTI ---------- -->
     <section id="v-gc" class="view hidden">
+      <div id="gcSchede"></div>
       <div class="filters">
         <select id="gcPeriodo" class="sel" aria-label="Periodo"></select>
         <select id="gcTol" class="sel" aria-label="Distanza massima tra le date">
@@ -506,6 +508,6 @@
 <div id="avviso" class="avviso hidden" role="status"><span id="avvisoTesto" class="avviso__testo"></span><button type="button" id="avvisoAzione">Annulla</button></div>
 
 <script src="ds/icone.js?v=1"></script>
-<script src="app.js?v=55"></script>
+<script src="app.js?v=56"></script>
 </body>
 </html>
