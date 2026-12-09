@@ -5,7 +5,8 @@
   "description": "Finanze come app per telefono e computer (Tauri)",
   "scripts": {
     "web": "node scripts/copia-web.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "prove": "node --test 'prove/*.test.mjs'"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.0"
