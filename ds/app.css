@@ -371,3 +371,53 @@ body.senza-barra{padding-bottom:0}
 .class-row .seg button.on.fx{background:var(--blu);color:var(--blu-inchiostro)}
 .class-row .seg button.on.vr{background:var(--arancio);color:var(--arancio-inchiostro)}
 .cc-tip b{color:var(--verde-testo)}
+
+/* ---------- 09/12/2026: layout desktop (da 1024 px) ----------
+   La barra delle schede diventa una barra laterale fissa; le pagine usano la larghezza:
+   Home e Patrimonio su due colonne, Analisi a 4 strumenti per riga, grafici affiancati.
+   Liste e moduli restano su una colonna leggibile (max 760 px). */
+.solo-desktop{display:none}
+.avatar--piccolo{width:28px;height:28px;font-size:13px;box-shadow:0 2px 0 var(--viola-bordo)}
+@media (min-width:1024px){
+  .solo-desktop{display:revert}
+  .scheda.solo-desktop{display:flex}
+  body{padding-left:248px}
+  #nav,body.senza-barra #nav{display:flex}
+  .barra-schede{flex-direction:column;align-items:stretch;gap:4px;top:0;bottom:0;right:auto;left:0;width:248px;height:auto;max-width:none;transform:none;border-radius:0;padding:28px 16px 20px;box-shadow:1px 0 0 var(--bordo)}
+  .barra-schede::before{order:-2;content:'Finanze';font-size:22px;font-weight:900;letter-spacing:-.02em;color:var(--testo);padding:0 12px 18px}
+  .barra-schede .scheda{flex-direction:row;gap:12px;font-size:15px;padding:11px 12px;border-radius:14px;justify-content:flex-start;border:0;background:none;cursor:pointer;font-family:inherit;text-align:left}
+  .barra-schede .scheda:hover{background:var(--tessera)}
+  .scheda[aria-current="page"]{background:var(--tessera);box-shadow:0 3px 0 var(--bordo)}
+  .scheda-piu{order:-1;justify-self:auto;width:auto;height:52px;margin:0 0 18px;border-radius:16px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:900;font-family:inherit}
+  .scheda-piu svg{width:20px;height:20px}
+  .scheda--profilo{margin-top:auto}
+  .barra-schede .scheda--profilo .avatar{flex:none;display:grid;height:28px}
+  .barra-schede .scheda-piu span{display:inline}
+  .top #btnMenu{display:none}
+  #analisi .grafico{max-height:190px}
+  body.senza-barra{padding-bottom:0}
+  .pagina--con-barra{padding-bottom:40px}
+  .avviso{left:248px;bottom:28px}
+  .imp-bar{left:248px!important;right:0;bottom:0!important;max-width:none!important;transform:none!important}
+  /* larghezze: intestazione e contenuto allineati sulla stessa colonna */
+  .view{padding:0 32px}
+  .top,#v-st1,#v-st2,#v-st3,#v-cerca,#v-sd,#v-gc,#v-imp,#v-an,#v-cc,#v-and,#v-cmp,#v-ins{max-width:1080px;margin-left:auto;margin-right:auto}
+  .top{padding-left:32px;padding-right:32px}
+  .pagina{max-width:1016px;padding:28px 0 40px}
+  body:not(.in-home) .view>.pagina{padding-top:8px}
+  /* liste e moduli: una colonna leggibile, allineata a sinistra come l'intestazione */
+  #v-mov .pagina>*,#v-det .pagina>*,#v-profilo .pagina>*,#v-chiusura .pagina>*,#v-chiusa .pagina>*,#v-carte .pagina>*,#v-cat .pagina>*,#v-cerca>*,#v-sd>*,#v-gc>*,#v-imp>*,#v-st1>*,#v-st2>*,#v-cc>*,#v-ins>*{max-width:760px;margin-left:0}
+  #v-rapido .pagina{max-width:520px}
+  /* Home e Patrimonio: due colonne che scorrono come un giornale */
+  #home,#pat,#conto{display:block;columns:2;column-gap:24px}
+  #home>*,#pat>*,#conto>*{break-inside:avoid;margin-bottom:18px}
+  #conto>.intestazione,#home>.intestazione,#pat>.intestazione,#home>.stato-sync,#pat>.fonte{column-span:all}
+  #home>.intestazione,#pat>.intestazione,#conto>.intestazione{display:flex}
+  #home>.intestazione .avatar{display:none}
+  #pat>.sezione-pat{break-before:column}
+  /* Analisi */
+  #analisi .griglia{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .an-grid,.an-grid.two,.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #pat .griglia{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

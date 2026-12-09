@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="styles.css?v=40">
 <!-- 09/12/2026: design system "scuro caldo" (ds/) e il suo adattamento alle viste esistenti -->
 <link rel="stylesheet" href="ds/ds.css?v=1">
-<link rel="stylesheet" href="ds/app.css?v=15">
+<link rel="stylesheet" href="ds/app.css?v=16">
 </head>
 <body class="ds in-home">
 
@@ -120,9 +120,11 @@
   <nav class="barra-schede" id="nav" aria-label="Sezioni">
     <button type="button" data-view="home" class="scheda scheda--home"><span data-icona="home"></span>Home</button>
     <button type="button" data-view="mov" class="scheda scheda--movimenti"><span data-icona="mov"></span>Movimenti</button>
-    <button type="button" data-view="rapido" class="scheda-piu" aria-label="Nuova operazione"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></button>
+    <button type="button" data-view="rapido" class="scheda-piu" aria-label="Nuova operazione"><svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg><span class="solo-desktop">Nuova operazione</span></button>
     <button type="button" data-view="analisi" class="scheda scheda--analisi"><span data-icona="an"></span>Analisi</button>
     <button type="button" data-view="pat" class="scheda scheda--patrimonio"><span data-icona="pat"></span>Patrimonio</button>
+    <!-- 09/12/2026: su schermo largo la barra diventa laterale e il profilo ha una sua voce in fondo -->
+    <button type="button" data-view="profilo" class="scheda scheda--profilo solo-desktop"><span class="avatar avatar--piccolo" id="navAvatar">S</span>Profilo e strumenti</button>
   </nav>
 
 
@@ -509,6 +511,6 @@
 <div id="avviso" class="avviso hidden" role="status"><span id="avvisoTesto" class="avviso__testo"></span><button type="button" id="avvisoAzione">Annulla</button></div>
 
 <script src="ds/icone.js?v=1"></script>
-<script src="app.js?v=61"></script>
+<script src="app.js?v=62"></script>
 </body>
 </html>

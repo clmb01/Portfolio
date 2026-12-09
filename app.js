@@ -320,7 +320,7 @@ async function refreshAll(manual) {
 const TITLES = { conto: 'Conto', chiusura: 'Chiusura del mese', chiusa: 'Mese chiuso', carte: 'Controlli', det: 'Movimento', profilo: 'Profilo', home: 'Home', analisi: 'Analisi', mov: 'Movimenti', rapido: 'Nuova operazione', mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Controlli', sd: 'Controlli', cerca: 'Ricerca', st1: 'Investimenti',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
   'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', 'an-730': 'Spese per il 730', st2: 'Investimenti', st3: 'Investimenti', pat: 'Patrimonio' };
-document.querySelectorAll('#nav button').forEach(b => b.onclick = () => b.dataset.view === 'rapido' ? nuovoRapido() : go(b.dataset.view));
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => b.dataset.view === 'rapido' ? nuovoRapido() : b.dataset.view === 'profilo' ? apriProfilo() : go(b.dataset.view));
 // 09/12/2026: a quale scheda della barra in basso appartiene ogni vista
 function schedaDi(v) {
   if (v === 'home' || v === 'mese') return 'home';
@@ -328,6 +328,7 @@ function schedaDi(v) {
   if (v === 'ins' || v === 'rapido') return 'rapido';
   if (v === 'analisi' || v === 'and' || v === 'cmp' || v.indexOf('an-') === 0) return v === 'an-cf' || v === 'an-saldo' ? 'pat' : 'analisi';
   if (v === 'pat' || v === 'cc' || v === 'conto' || v.indexOf('st') === 0) return 'pat';
+  if (v === 'profilo' || v === 'cat' || v === 'sd' || v === 'gc') return 'profilo';
   return null;
 }
 // 09/12/2026: le viste interne hanno il tasto Indietro al posto dell'avatar; torna da dove eri venuto
@@ -361,7 +362,7 @@ function go(v, tornando) {
   document.body.classList.toggle('senza-barra', ['rapido', 'profilo', 'chiusura', 'chiusa', 'carte'].indexOf(v) >= 0);
   if (v !== 'mov' && S.elim) confermaEliminazione();
   if ($('preferiti')) $('preferiti').classList.add('hidden'); // uscendo da Movimenti l'eliminazione parte subito
-  const n = nomeUtente(); if (n) $('btnMenu').textContent = n[0];
+  const n = nomeUtente(); if (n) $('btnMenu').textContent = $('navAvatar').textContent = n[0];
   const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
   ['home', 'analisi', 'mov', 'rapido', 'profilo', 'det', 'chiusura', 'chiusa', 'carte', 'conto', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
   $('title').textContent = TITLES[v];
@@ -1112,7 +1113,7 @@ function renderAnalisiHub() {
 function preparaBarra() {
   if (!window.Icone) return;
   document.querySelectorAll('#nav [data-icona]').forEach(sp => { sp.innerHTML = Icone.scheda(sp.dataset.icona); });
-  const n = nomeUtente(); $('btnMenu').textContent = (n || 'F')[0];
+  const n = nomeUtente(); $('btnMenu').textContent = $('navAvatar').textContent = (n || 'F')[0];
   const b = document.querySelector('#nav [data-view="' + schedaDi(S.view) + '"]'); if (b) b.setAttribute('aria-current', 'page');
 }
 preparaBarra();
