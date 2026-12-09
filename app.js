@@ -306,7 +306,7 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { det: 'Movimento', profilo: 'Profilo', home: 'Home', analisi: 'Analisi', mov: 'Movimenti', rapido: 'Nuova operazione', mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
+const TITLES = { chiusura: 'Chiusura del mese', chiusa: 'Mese chiuso', carte: 'Controlli', det: 'Movimento', profilo: 'Profilo', home: 'Home', analisi: 'Analisi', mov: 'Movimenti', rapido: 'Nuova operazione', mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
   'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', 'an-730': 'Spese per il 730', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => b.dataset.view === 'rapido' ? nuovoRapido() : go(b.dataset.view));
@@ -339,13 +339,13 @@ function go(v, tornando) {
   const scheda = schedaDi(v);
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.view === scheda) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.querySelectorAll('.drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  document.body.classList.toggle('in-home', v === 'home' || v === 'mov' || v === 'rapido' || v === 'pat' || v === 'profilo' || v === 'det'); // pagine con la propria intestazione
-  document.body.classList.toggle('senza-barra', v === 'rapido' || v === 'profilo');
+  document.body.classList.toggle('in-home', v === 'home' || v === 'mov' || v === 'rapido' || v === 'pat' || v === 'profilo' || v === 'det' || v === 'chiusura' || v === 'chiusa' || v === 'carte'); // pagine con la propria intestazione
+  document.body.classList.toggle('senza-barra', ['rapido', 'profilo', 'chiusura', 'chiusa', 'carte'].indexOf(v) >= 0);
   if (v !== 'mov' && S.elim) confermaEliminazione();
   if ($('preferiti')) $('preferiti').classList.add('hidden'); // uscendo da Movimenti l'eliminazione parte subito
   const n = nomeUtente(); if (n) $('btnMenu').textContent = n[0];
   const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
-  ['home', 'analisi', 'mov', 'rapido', 'profilo', 'det', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
+  ['home', 'analisi', 'mov', 'rapido', 'profilo', 'det', 'chiusura', 'chiusa', 'carte', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
@@ -362,8 +362,11 @@ function go(v, tornando) {
   else if (v === 'rapido') renderRapido();
   else if (v === 'profilo') renderProfilo();
   else if (v === 'det') renderDettaglio();
+  else if (v === 'chiusura') renderChiusura();
+  else if (v === 'chiusa') renderChiusa();
+  else if (v === 'carte') renderCarte();
   if (v === 'cerca') { loadCerca(false); setTimeout(() => { const q = $('cerQ'); if (q && matchMedia('(min-width:900px)').matches) q.focus(); }, 50); }
-  else if (['ins', 'mov', 'rapido', 'profilo', 'det'].indexOf(v) < 0) renderStatsViews();
+  else if (['ins', 'mov', 'rapido', 'profilo', 'det', 'chiusura', 'chiusa', 'carte'].indexOf(v) < 0) renderStatsViews();
   window.scrollTo(0, 0);
 }
 
@@ -1003,12 +1006,14 @@ function renderHome() {
       const att = controlliOperazioni().map(c => ({ t: c.titolo, n: c.voci.filter(v => !ign[v.key]).length })).filter(c => c.n);
       const n = att.reduce((t, c) => t + c.n, 0);
       if (n) parti.push(rigaLinkDs(String(n), 'distintivo--rosso', n === 1 ? '1 cosa da controllare' : n + ' cose da controllare',
-        att.slice(0, 3).map(c => c.n + ' ' + c.t.toLowerCase()).join(' · '), () => go('sd')));
+        att.slice(0, 3).map(c => c.n + ' ' + c.t.toLowerCase()).join(' · '), () => go('carte')));
     } catch (e) { /* i controlli restano disponibili dal profilo */ }
   }
-  // il mese appena concluso
+  // il mese appena concluso: nei primi giorni la proposta di chiuderlo, poi il riepilogo
+  const daChiudere = meseDaChiudere();
+  if (daChiudere !== null) parti.splice(1, 0, tesseraChiusura(daChiudere));
   const prec = tot[kOra - 1];
-  if (prec && (prec.e || prec.u)) {
+  if (daChiudere === null && prec && (prec.e || prec.u)) {
     const r = prec.e - prec.u;
     parti.push(rigaLinkDs(r >= 0 ? '!!' : '?!', r >= 0 ? 'distintivo--teal' : 'distintivo--giallo', MESI_LUNGHI[(kOra - 1) % 12] + ': ' + signed(r),
       'entrate ' + eur0(prec.e) + ' · uscite ' + eur0(prec.u), () => go('and')));
@@ -1582,7 +1587,7 @@ function budgetProposti(padri, bud, media6) {
 
 // ---- Dettaglio movimento ----
 function apriDettaglio(r) { S.det = r; go('det'); }
-const azioneSvg = (p, col) => svgIco('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--' + col + ')">' + p + '</svg>');
+const azioneSvg = (p, col) => svgIco('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" style="stroke:' + (col === 'corrente' ? 'currentColor' : 'var(--' + col + ')') + '">' + p + '</svg>');
 function renderDettaglio() {
   const box = $('det'), r = S.det; if (!box) return;
   if (!r) { go('mov', true); return; }
@@ -1661,6 +1666,160 @@ function chiudiPreferiti() { $('preferiti').classList.add('hidden'); }
   $('preferitiFondo').onclick = chiudiPreferiti;
   document.addEventListener('keydown', e => { if (e.key === 'Escape') chiudiPreferiti(); });
 })();
+
+
+/* ======================= CHIUSURA DEL MESE (09/12/2026, tavole I-Home-Chiusura, I-Chiusura, I-Chiusura-Fatta) =======================
+   Nei primi giorni del mese la Home propone di chiudere il mese appena finito: movimenti importati,
+   controlli risolti, saldi verificati con la banca. Le chiusure restano su questo dispositivo. */
+const fineMese = k => iso(new Date(Math.floor(k / 12), k % 12 + 1, 0));
+const nomeMeseK = k => MESI_LUNGHI[k % 12];
+function chiusure() { return store.get('chiusure', {}); }
+function meseDaChiudere() {
+  const o = new Date(), K = mk(o.getFullYear(), o.getMonth() + 1) - 1;
+  if (o.getDate() > 10 || chiusure()[K] || !S.an || !S.an.ops || !anOps().some(x => x.k === K)) return null;
+  return K;
+}
+function controlliAperti() {
+  try {
+    if (!S.an || !S.an.ops.length || S.an.ops[0].length <= 6) return [];
+    const ign = (S.an.imp && S.an.imp.ignora) || {}, ord = { alto: 0, medio: 1, basso: 2 };
+    return controlliOperazioni().flatMap(c => c.voci.filter(v => !ign[v.key]).map(v => ({ c, v }))).sort((a, b) => ord[a.c.liv] - ord[b.c.liv]);
+  } catch (e) { return []; }
+}
+// conti con l'ultimo movimento importato prima della fine del mese (servono i dati di Conti correnti)
+function contiDaImportare(K) {
+  if (!S.cc || !S.cc.conti) return null;
+  const fine = fineMese(K);
+  return S.cc.conti.filter(c => c.ultimoImport && (c.ultimoImportAl || '') < fine)
+    .map(c => ({ nome: c.nome, giorni: Math.round((Date.now() - new Date((c.ultimoImportAl || c.ultimoImport.slice(0, 10)) + 'T12:00')) / 864e5) }));
+}
+function saldiAFine(K) {
+  const ini = (S.an.imp && S.an.imp.saldo_iniziale) || {}, fine = fineMese(K);
+  return S.an.conti.map(c => ({ c, calc: (Number(ini[c]) || 0) + anOps().filter(o => o.conto === c && o.d <= fine).reduce((t, o) => t + o.imp, 0) }));
+}
+function passiChiusura(K) {
+  const imp = contiDaImportare(K), ctrl = controlliAperti(), saldi = (store.get('chiusuraSaldi', {})[K]) || {};
+  const nSaldi = S.an.conti.length, okSaldi = Object.keys(saldi).filter(c => saldi[c].ok).length;
+  return [
+    { fatto: imp !== null && !imp.length, titolo: imp && imp.length ? 'Importa l\'estratto di ' + imp[0].nome : 'Movimenti importati',
+      sotto: imp === null ? 'controllo gli ultimi import…' : imp.length ? 'ultimo import ' + imp[0].giorni + ' giorni fa' + (imp.length > 1 ? ' · e altri ' + (imp.length - 1) : '') : 'tutti i conti fino a fine ' + nomeMeseK(K).toLowerCase(),
+      azione: imp && imp.length ? ['Importa', () => go('imp')] : null },
+    { fatto: !ctrl.length, titolo: ctrl.length ? 'Risolvi ' + (ctrl.length === 1 ? '1 controllo' : ctrl.length + ' controlli') : 'Controlli risolti',
+      sotto: ctrl.length ? [...new Set(ctrl.map(x => x.c.titolo.toLowerCase()))].slice(0, 2).join(' · ') : 'nessuna cosa da controllare', azione: ctrl.length ? ['Rivedi', () => go('carte')] : null },
+    { fatto: nSaldi > 0 && okSaldi === nSaldi, titolo: 'Verifica i saldi con la banca', sotto: okSaldi ? okSaldi + ' di ' + nSaldi + ' conti tornano' : nSaldi + (nSaldi === 1 ? ' conto' : ' conti') }];
+}
+const spunta = (fatto, n) => el('span', { class: 'spunta' + (fatto ? ' spunta--fatta' : '') }, fatto ? '✓' : String(n));
+// tessera della Home
+function tesseraChiusura(K) {
+  if (!S.cc && !tesseraChiusura.carico) { tesseraChiusura.carico = true; api('conti').then(r => { S.cc = { conti: r.conti, oggi: r.oggi, ts: Date.now() }; store.set('cc', S.cc); if (S.view === 'home') renderHome(); }).catch(() => {}); }
+  const P = passiChiusura(K), fatti = P.filter(p => p.fatto).length;
+  return el('section', { class: 'tessera tessera--chiusura' },
+    el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:14px' }, window.Icone ? svgIco(Icone.indicatore('mese-chiuso', 44)) : null,
+      el('div', { style: 'flex:1' }, el('div', { class: 'etichetta' }, nomeMeseK(K) + ' è finito'), el('div', { style: 'font-size:21px;font-weight:900' }, 'Chiudi il mese')),
+      el('span', { style: 'font-size:22px;font-weight:900;color:var(--giallo-testo)' }, fatti + '/' + (P.length + 1))),
+    el('div', { class: 'barra barra--giallo', style: 'margin:12px 0 2px;height:12px' }, el('span', { style: 'width:' + (fatti / (P.length + 1) * 100) + '%' })),
+    P.map((p, i) => el('div', { class: 'passo' }, spunta(p.fatto, i + 1),
+      el('div', { style: 'flex:1;min-width:0' }, el('div', { class: 'passo__titolo' }, p.titolo), el('div', { class: 'voce__sotto' }, p.sotto)),
+      p.azione ? el('button', { type: 'button', class: 'bottone-piccolo', onclick: p.azione[1] }, p.azione[0]) : null)),
+    el('button', { type: 'button', class: 'bottone', style: 'margin-top:12px', onclick: () => { S.chiudiK = K; go('chiusura'); } }, 'Continua'));
+}
+// ultimo passo: i saldi
+function renderChiusura() {
+  const box = $('chiusura'), K = S.chiudiK; if (!box) return;
+  if (K === undefined || !S.an) { go('home', true); return; }
+  const tutti = store.get('chiusuraSaldi', {}), sal = tutti[K] || (tutti[K] = {}), nome = nomeMeseK(K);
+  const fine = fineMese(K), giorno = Number(fine.slice(8));
+  const righe = saldiAFine(K).map((x, i) => {
+    const s = sal[x.c] || {}, diff = s.banca !== undefined ? Math.round((s.banca - x.calc) * 100) / 100 : null;
+    const inp = el('input', { class: 'input', inputmode: 'decimal', placeholder: 'Saldo in banca', value: s.banca !== undefined ? String(s.banca).replace('.', ',') : '', 'aria-label': 'Saldo in banca di ' + x.c });
+    const controlla = () => { const n = parseNum(inp.value); if (!isFinite(n)) { delete sal[x.c]; } else sal[x.c] = { banca: n, ok: Math.abs(n - x.calc) < 0.01 }; store.set('chiusuraSaldi', tutti); renderChiusura(); };
+    inp.onchange = controlla; inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
+    return el('section', { class: 'tessera' + (diff ? ' tessera--errore' : '') },
+      el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:12px' }, el('span', { class: 'icona-tessera' }, icoConto(x.c, i)),
+        el('div', { style: 'flex:1;min-width:0' }, el('div', { style: 'font-size:14.5px;font-weight:900' }, x.c), el('div', { class: 'voce__sotto' }, 'calcolato ' + eur(x.calc))),
+        diff === null ? null : el('span', { class: 'distintivo distintivo--' + (diff ? 'rosso' : 'verde') }, diff ? '!' : '✓')),
+      el('div', { class: 'fila', style: 'flex-wrap:nowrap;margin-top:10px' }, inp, el('button', { type: 'button', class: 'bottone-piccolo', onclick: controlla }, 'Controlla')),
+      diff ? el('div', { class: 'chiusura-diff' }, (diff < 0 ? 'Mancano ' + eur(-diff) : 'Ci sono ' + eur(diff) + ' in più') + ': forse un movimento non registrato. ',
+        el('a', { href: '#', class: 'collegamento', onclick: e => { e.preventDefault(); vediMovimenti({ titolo: x.c + ' · ' + nome.toLowerCase(), dal: fine.slice(0, 8) + '01', al: fine }); S.movF.conto = x.c; renderMovimenti(); } }, 'Vedi i movimenti di ' + nome.toLowerCase())) : null);
+  });
+  fill(box, [
+    el('div', { class: 'intestazione' }, el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Indietro', onclick: indietro }, svgIco(indietroSvg)),
+      el('div', { class: 'intestazione__testi' }, el('div', { class: 'etichetta' }, 'Ultimo passo'), el('h1', null, 'Chiudi ' + nome.toLowerCase()))),
+    el('div', { style: 'font-size:22px;font-weight:900;line-height:1.2' }, 'I saldi tornano con la banca?'),
+    el('div', { class: 'voce__sotto', style: 'font-size:13.5px;margin-top:-6px' }, 'Scrivi il saldo al ' + giorno + ' ' + nome.toLowerCase() + ' che vedi nell\'app di ogni banca.'),
+    ...righe,
+    el('button', { type: 'button', class: 'bottone', onclick: () => chiudiMese(K) }, 'Chiudi ' + nome.toLowerCase()),
+    el('div', { class: 'mov-nota' }, 'Puoi chiudere anche con una differenza: resta segnata nella revisione.')]);
+}
+function chiudiMese(K) {
+  const tot = S.stats ? totaliMese(filtered())[K] : null, sal = (store.get('chiusuraSaldi', {})[K]) || {};
+  const c = chiusure(); c[K] = { quando: new Date().toISOString(), e: tot ? tot.e : null, u: tot ? tot.u : null, differenze: Object.keys(sal).filter(x => !sal[x].ok).length };
+  store.set('chiusure', c);
+  go('chiusa');
+}
+function serieChiusure(fino) { const c = chiusure(); let n = 0; for (let k = fino; c[k]; k--) n++; return n; }
+function renderChiusa() {
+  const box = $('chiusa'), K = S.chiudiK, c = chiusure(), x = c[K]; if (!box) return;
+  if (!x) { go('home', true); return; }
+  const ris = x.e !== null ? x.e - x.u : null, serie = serieChiusure(K);
+  const ks = Object.keys(c).map(Number).sort((a, b) => a - b); let record = 0, cur = 0, prev = null;
+  ks.forEach(k => { cur = prev === k - 1 ? cur + 1 : 1; prev = k; record = Math.max(record, cur); });
+  fill(box, [
+    el('div', { class: 'chiusa-testa' }, el('span', { class: 'distintivo distintivo--grande distintivo--teal', style: 'width:72px;height:72px;font-size:28px' }, '!!'),
+      el('h1', null, nomeMeseK(K) + ' è chiuso'), el('div', { class: 'voce__sotto', style: 'font-size:14px' }, x.differenze ? 'con ' + x.differenze + (x.differenze === 1 ? ' saldo che non torna' : ' saldi che non tornano') : 'tutto torna con la banca')),
+    el('div', { class: 'griglia' },
+      el('div', { class: 'tessera kpi' }, el('div', { class: 'kpi__testa' }, svgIco(Icone.perEtichetta('Risparmio', 20)), el('span', { class: 'etichetta' }, 'Risparmiati')),
+        el('div', { class: 'cifra' + (ris >= 0 ? ' t-verde' : ' t-rosso') }, ris === null ? '—' : signed(ris).replace(/,\d+/, '')), el('div', { class: 'kpi__nota' }, ris !== null && x.e ? (ris / x.e * 100).toLocaleString('it-IT', { maximumFractionDigits: 1 }) + '% delle entrate' : '')),
+      el('div', { class: 'tessera kpi' }, el('div', { class: 'kpi__testa' }, svgIco(Icone.indicatore('mese-chiuso', 20)), el('span', { class: 'etichetta' }, 'Mesi chiusi di fila')),
+        el('div', { class: 'cifra t-giallo' }, String(serie)), el('div', { class: 'kpi__nota' }, 'record: ' + record))),
+    el('section', { class: 'tessera' }, el('div', { class: 'serie' }, Array.from({ length: 8 }, (_, i) => K - 7 + i).map(k =>
+      el('div', { class: 'serie__mese' }, el('span', { class: 'serie__pallino' + (c[k] ? ' serie__pallino--fatto' : '') }, c[k] ? '✓' : ''), el('span', null, MESI_LUNGHI[k % 12][0]))))),
+    el('button', { type: 'button', class: 'bottone', onclick: () => { S.meseK = K; go('mese'); } }, 'Leggi la revisione'),
+    el('button', { type: 'button', class: 'bottone bottone--fantasma t-muto', onclick: () => go('home') }, 'Torna alla Home')]);
+}
+
+/* ======================= CONTROLLI COME CARTE (09/12/2026, tavola I-Carte) =======================
+   Una decisione alla volta: è corretto, elimina uno dei doppioni, modifica, oppure salta. */
+S.carte = { saltate: new Set() };
+const LIVELLI = { alto: ['??', 'rosso', 'Importante'], medio: ['?!', 'giallo', 'Da verificare'], basso: ['!', 'blu', 'Suggerimento'] };
+function renderCarte() {
+  const box = $('carte'); if (!box) return;
+  if (!S.an) { fill(box, [el('div', { class: 'tessera home-vuota' }, 'Caricamento…')]); caricaOperazioni(false).then(() => { if (S.view === 'carte') renderCarte(); }).catch(() => {}); return; }
+  const tutte = controlliAperti(), lista = tutte.filter(x => !S.carte.saltate.has(x.v.key));
+  const testa = el('div', { class: 'intestazione' }, el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Indietro', onclick: indietro }, svgIco(indietroSvg)),
+    el('div', { class: 'intestazione__testi' }, el('div', { class: 'etichetta' }, lista.length ? '1 di ' + lista.length : 'Finito'), el('h1', null, 'Controlli')),
+    el('button', { type: 'button', class: 'tasto-testo', onclick: () => go('sd') }, 'Elenco'));
+  if (!lista.length) {
+    fill(box, [testa, el('section', { class: 'tessera', style: 'text-align:center;padding:28px 16px' }, el('span', { class: 'distintivo distintivo--grande distintivo--verde', style: 'width:64px;height:64px;font-size:26px;margin:0 auto 10px' }, '✓'),
+      el('div', { style: 'font-size:19px;font-weight:900' }, tutte.length ? 'Hai visto tutto' : 'Tutto controllato'),
+      el('div', { class: 'voce__sotto', style: 'font-size:13px;margin-top:4px' }, tutte.length ? tutte.length + ' saltati per ora: li ritrovi la prossima volta' : 'Nessuna cosa da controllare nelle operazioni')),
+      tutte.length ? el('button', { type: 'button', class: 'bottone bottone--fantasma', onclick: () => { S.carte.saltate.clear(); renderCarte(); } }, 'Rivedi i saltati') : null,
+      el('button', { type: 'button', class: 'bottone', onclick: indietro }, 'Fatto')]);
+    return;
+  }
+  const { c, v } = lista[0], [badge, col, liv] = LIVELLI[c.liv] || LIVELLI.basso;
+  const opR = o => ({ id: o.id, row: 0, iso: o.d, data: fmtD(o.d), conto: o.conto, importo: o.imp, cat: o.fig, padre: o.pad, desc: o.desc, extra: o.extra });
+  const decidi = async (valore, msg) => { try { await anSalva('ignora', v.key, valore); toast(msg); } catch (e) { toast((e instanceof NetError ? 'Sei offline: ' : 'Errore: ') + e.message, true); } renderCarte(); };
+  const tasto = (svg, t, cl, fn) => el('button', { type: 'button', class: 'carta-tasto carta-tasto--' + cl, onclick: fn }, svg, t);
+  const tasti = [];
+  if (v.ops && v.ops.length > 1) tasti.push(tasto(azioneSvg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', 'corrente'), 'Elimina uno', 'rosso', async () => {
+    const o = v.ops[v.ops.length - 1]; await eliminaOperazione(opR(o)); toast('Eliminata #' + o.id); renderCarte(); }));
+  if (v.ops && v.ops.length) tasti.push(tasto(azioneSvg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', 'corrente'), 'Modifica', 'blu', () => { S.editDa = 'carte'; sdModifica(v.ops[0]); S.editDa = 'carte'; }));
+  tasti.push(tasto(azioneSvg('<path d="M5 12l5 5 9-10"/>', 'corrente'), c.soloFoglio ? 'Ignora' : 'È corretto', 'verde', () => c.soloFoglio ? decidi(1, 'Avviso ignorato') : decidi(2, 'Confermato: è corretto')));
+  fill(box, [testa,
+    el('div', { class: 'carte-avanzamento' }, Array.from({ length: Math.min(lista.length, 12) }, (_, i) => el('span', { class: i === 0 ? 'attivo' : '' }))),
+    el('div', { class: 'carte-mazzo' }, el('div', { class: 'carta-dietro carta-dietro--2' }), el('div', { class: 'carta-dietro carta-dietro--1' }),
+      el('section', { class: 'carta' },
+        el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:12px' }, el('span', { class: 'distintivo distintivo--grande distintivo--' + col }, badge),
+          el('div', null, el('div', { class: 'carta__livello t-' + col }, liv), el('div', { style: 'font-size:19px;font-weight:900' }, c.titolo))),
+        el('div', { class: 'voce__sotto', style: 'font-size:13.5px;line-height:1.45' }, c.desc),
+        v.ops ? v.ops.map(o => el('div', { class: 'carta__op' }, el('span', { class: 'icona-tessera icona-tessera--piccola' }, icoCategoria(o.fig, o.pad, o.desc)),
+          el('div', { style: 'flex:1;min-width:0' }, el('div', { class: 'voce__titolo' }, o.desc || '(senza descrizione)'), el('div', { class: 'voce__sotto' }, fmtD(o.d) + ' · ' + o.conto + ' · #' + o.id + (o.fig ? ' · ' + o.fig : ''))),
+          el('span', { class: 'voce__valore' }, conSegno(o.imp)))) : el('div', { class: 'carta__op' }, el('div', null, el('div', { class: 'voce__titolo' }, v.testo), el('div', { class: 'voce__sotto' }, v.sotto))),
+        v.nota ? el('div', { class: 'voce__sotto' }, v.nota) : null)),
+    el('div', { class: 'fila carta-tasti' }, tasti),
+    el('button', { type: 'button', class: 'bottone bottone--fantasma t-muto', onclick: () => { S.carte.saltate.add(v.key); renderCarte(); } }, 'Salta per ora')]);
+}
 
 // ---- Dal grafico ai movimenti ----
 // filtro { titolo, padre, fig, dal, al, tipo, da } applicato sopra agli altri filtri di Movimenti

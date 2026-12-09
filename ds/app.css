@@ -169,3 +169,37 @@ body.senza-barra{padding-bottom:0}
 .passi button{width:34px;height:34px;border:0;border-radius:10px;background:var(--incavo);color:var(--testo);font-size:18px;font-weight:900;cursor:pointer;font-family:inherit}
 .passi span{min-width:58px;text-align:center;font-size:15px;font-weight:900}
 .riga-budget[style*="cursor"]:active{opacity:.7}
+
+/* Chiusura del mese e controlli a carte (09/12/2026) */
+#v-chiusura .pagina,#v-chiusa .pagina,#v-carte .pagina{padding-top:max(18px,env(safe-area-inset-top))}
+.tessera--chiusura{box-shadow:0 0 0 2px var(--giallo) inset,0 5px 0 var(--bordo)}
+.passo{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid var(--traccia)}
+.passo:last-of-type{border-bottom:0}
+.passo__titolo{font-size:14.5px;font-weight:800}
+.spunta{width:28px;height:28px;flex:none;border-radius:50%;background:var(--incavo);color:var(--muto);display:grid;place-items:center;font-size:13px;font-weight:900}
+.spunta--fatta{background:var(--verde);color:var(--verde-inchiostro)}
+.spunta--fatta+div .passo__titolo{color:var(--muto);text-decoration:line-through}
+.tessera--errore{box-shadow:0 0 0 2px var(--rosso) inset,0 5px 0 var(--bordo)}
+.chiusura-diff{font-size:12.5px;font-weight:800;color:var(--rosso-testo);margin-top:8px}
+.chiusa-testa{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:12px 0 4px}
+.chiusa-testa h1{margin:0;font-size:28px;font-weight:900}
+.serie{display:flex;justify-content:space-between;gap:6px}
+.serie__mese{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--muto)}
+.serie__pallino{width:30px;height:30px;border-radius:50%;background:var(--traccia);display:grid;place-items:center;font-size:13px;font-weight:900}
+.serie__pallino--fatto{background:var(--verde);color:var(--verde-inchiostro)}
+.carte-avanzamento{display:flex;gap:6px}
+.carte-avanzamento span{flex:1;height:8px;border-radius:999px;background:var(--traccia)}
+.carte-avanzamento span.attivo{background:var(--rosso)}
+.carte-mazzo{position:relative;padding-bottom:28px}
+.carta{position:relative;z-index:2;min-height:340px;border-radius:24px;background:var(--tessera);box-shadow:0 6px 0 var(--bordo);padding:18px;display:flex;flex-direction:column;gap:12px}
+.carta-dietro{position:absolute;top:0;bottom:0;border-radius:24px;background:var(--tessera);box-shadow:0 5px 0 var(--bordo)}
+.carta-dietro--1{left:14px;right:14px;top:14px;bottom:14px;opacity:.8;z-index:1}
+.carta-dietro--2{left:28px;right:28px;top:28px;bottom:0;opacity:.5;z-index:0}
+.carta__livello{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em}
+.carta__op{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:var(--incavo)}
+.carta-tasti{flex-wrap:nowrap;gap:10px}
+.carta-tasto{flex:1;height:64px;border:0;border-radius:18px;font-family:inherit;font-size:14px;font-weight:900;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+.carta-tasto--rosso{background:var(--rosso);box-shadow:0 5px 0 var(--rosso-scuro);color:#fff}
+.carta-tasto--blu{background:var(--blu);box-shadow:0 5px 0 var(--blu-bordo);color:var(--blu-inchiostro)}
+.carta-tasto--verde{background:var(--verde);box-shadow:0 5px 0 var(--verde-bordo);color:var(--verde-inchiostro)}
+.carta-tasto:active{transform:translateY(3px)}
