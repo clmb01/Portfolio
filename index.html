@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="styles.css?v=40">
 <!-- 09/12/2026: design system "scuro caldo" (ds/) e il suo adattamento alle viste esistenti -->
 <link rel="stylesheet" href="ds/ds.css?v=1">
-<link rel="stylesheet" href="ds/app.css?v=7">
+<link rel="stylesheet" href="ds/app.css?v=8">
 </head>
 <body class="ds in-home">
 
@@ -26,7 +26,8 @@
 <section id="lock" class="lock hidden" aria-label="Accesso">
   <div class="lock-box">
     <!-- 09/12/2026: il lucchetto del set di icone del design scuro caldo -->
-    <div class="lock-icona" aria-hidden="true"><svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><path d="M10.5 15v-4a5.5 5.5 0 0 1 11 0v4" fill="none" stroke-width="3.6" stroke-linecap="round" style="stroke:var(--giallo-scuro)"/><rect x="6" y="14" width="20" height="15" rx="4.5" style="fill:var(--giallo)"/><circle cx="16" cy="20" r="2.4" style="fill:var(--ico-buco)"/><rect x="14.8" y="20.5" width="2.4" height="4.5" rx="1.2" style="fill:var(--ico-buco)"/></svg></div>
+    <div id="lockPunti" class="onb-punti hidden" aria-hidden="true"></div>
+    <div id="lockIcona" class="lock-icona" aria-hidden="true"><svg width="56" height="56" viewBox="0 0 32 32" aria-hidden="true"><path d="M10.5 15v-4a5.5 5.5 0 0 1 11 0v4" fill="none" stroke-width="3.6" stroke-linecap="round" style="stroke:var(--giallo-scuro)"/><rect x="6" y="14" width="20" height="15" rx="4.5" style="fill:var(--giallo)"/><circle cx="16" cy="20" r="2.4" style="fill:var(--ico-buco)"/><rect x="14.8" y="20.5" width="2.4" height="4.5" rx="1.2" style="fill:var(--ico-buco)"/></svg></div>
     <h2 id="lockTitle">Finanze</h2>
     <p id="lockSub"></p>
     <form id="lockForm" autocomplete="on">
@@ -34,6 +35,7 @@
       <input id="lockUser" class="f" autocomplete="username" autocapitalize="off" spellcheck="false">
       <label class="lbl" for="lockPwd">Password</label>
       <input id="lockPwd" class="f" type="password" autocomplete="current-password">
+      <div id="pwdForza" class="forza hidden" aria-live="polite"><div class="forza__barre"><span></span><span></span><span></span><span></span></div><span class="forza__testo"></span></div>
       <div id="lockPwd2Box" class="hidden">
         <label class="lbl" for="lockPwd2">Ripeti la password</label>
         <input id="lockPwd2" class="f" type="password" autocomplete="new-password">
@@ -43,7 +45,16 @@
     <button id="lockBio" class="btn ghost hidden" type="button">Sblocca con l'impronta</button>
     <div id="lockOffer" class="hidden">
       <button id="lockOfferSi" class="btn" type="button">Attiva l'impronta</button>
-      <button id="lockOfferNo" class="btn ghost" type="button">No, grazie</button>
+      <button id="lockOfferNo" class="btn ghost" type="button">Non ora</button>
+    </div>
+    <!-- 09/12/2026: primo avvio, passo 4: chiaro o scuro -->
+    <div id="lockTema" class="hidden">
+      <div class="temi">
+        <button type="button" class="tema-scelta" data-v="auto"><span class="tema-scelta__anteprima tema-scelta--auto"><i></i><i></i><i></i></span>Automatico</button>
+        <button type="button" class="tema-scelta" data-v="light"><span class="tema-scelta__anteprima tema-scelta--chiaro"><i></i><i></i><i></i></span>Chiaro</button>
+        <button type="button" class="tema-scelta" data-v="dark"><span class="tema-scelta__anteprima tema-scelta--scuro"><i></i><i></i><i></i></span>Scuro</button>
+      </div>
+      <button id="lockInizia" class="btn" type="button">Inizia</button>
     </div>
     <p id="lockMsg" class="lock-msg" role="alert"></p>
   </div>
@@ -54,6 +65,7 @@
   <button id="setupBack" class="back-btn hidden" type="button" aria-label="Torna all'app">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>Indietro
   </button>
+  <div id="setupOnb" class="hidden"><div class="onb-punti" aria-hidden="true"><span class="attivo"></span><span></span><span></span><span></span></div><div id="setupIcona" class="lock-icona" aria-hidden="true"></div></div>
   <h2 id="setupTitle">Collega i tuoi dati</h2>
   <p>Inserisci l'indirizzo dell'App web di Apps Script e la chiave generata con <code>creaChiave()</code>. Restano salvati solo su questo dispositivo.</p>
   <label for="cfgUrl">URL App web</label>
@@ -327,18 +339,10 @@
       </div>
 
       <div id="impReview" class="hidden">
-        <div class="card">
-          <div class="l"><span id="impFileName" style="text-transform:none;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button class="link" id="impCancel">Annulla import</button></div>
-          <div class="kpis" id="impKpis"></div>
-          <div class="filters" style="margin:12px 0 0">
-            <div class="seg" id="impFilter"><button data-v="all" class="on">Tutti</button><button data-v="todo">Senza categoria</button><button data-v="dup">Doppioni</button></div>
-            <button class="chip sm" id="impSelAll">Seleziona tutti i nuovi</button>
-          </div>
-        </div>
-        <div id="impList" class="imp-list"></div>
+        <div id="impList" class="imp-auto"></div>
         <div class="imp-bar" id="impBar">
           <div class="imp-sum" id="impSum"></div>
-          <button id="impGo" class="btn" disabled>Importa</button>
+          <button id="impGo" class="bottone" disabled>Importa</button>
         </div>
       </div>
 
@@ -505,6 +509,6 @@
 <div id="avviso" class="avviso hidden" role="status"><span id="avvisoTesto" class="avviso__testo"></span><button type="button" id="avvisoAzione">Annulla</button></div>
 
 <script src="ds/icone.js?v=1"></script>
-<script src="app.js?v=52"></script>
+<script src="app.js?v=53"></script>
 </body>
 </html>

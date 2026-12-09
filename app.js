@@ -170,7 +170,14 @@ function showSetup(editing) {
   $('cfgUrl').value = c ? c.url : '';
   $('cfgKey').value = c ? c.key : '';
   $('cfgCancel').classList.toggle('hidden', !editing);
-  $('setupTitle').textContent = editing ? 'Impostazioni' : 'Collega i tuoi dati';
+  $('setupTitle').textContent = editing ? 'Impostazioni' : 'Collega il tuo foglio';
+  // 09/12/2026: primo avvio guidato in 4 passi (collega, password, impronta, aspetto)
+  if (!editing) S.onb = true;
+  $('setupOnb').classList.toggle('hidden', editing);
+  $('setup').classList.toggle('setup--onb', !editing);
+  if (!editing && window.Icone) $('setupIcona').innerHTML = Icone.strumento('link', 56);
+  document.querySelectorAll('#setup .setup-theme:not(#accBox):not(#bkBox)').forEach(x => x.classList.toggle('hidden', !editing));
+  $('cfgSave').textContent = editing ? 'Collega' : 'Avanti';
   $('setupBack').classList.toggle('hidden', !editing);
   if (editing && !setupInStoria) { history.pushState({ impostazioni: true }, ''); setupInStoria = true; }
   $('cfgMsg').textContent = editing ? 'Puoi cambiare indirizzo o chiave. Per scollegare questo dispositivo, svuota i campi e premi Collega.' : '';
@@ -2341,6 +2348,7 @@ async function caricaFileImport(f) {
         return Object.assign({}, r, p, { desc: r.descrizione || r.nome, sel: nuovo, fonte: p.fonte || null });
       }).sort((a, b) => b.data.localeCompare(a.data))
     };
+    impCategorieSicure(S.imp);
     saveImpDraft();
     msg.textContent = 'Il file viene letto sul tuo dispositivo: al foglio arrivano solo i movimenti che confermi.';
     renderImport();
@@ -2352,10 +2360,6 @@ async function caricaFileImport(f) {
   }
 }
 function saveImpDraft() { store.set('impDraft', S.imp); }
-$('impCancel').onclick = () => {
-  if (!confirmTwice($('impCancel'), 'Sicuro? Tocca di nuovo')) return;
-  S.imp = null; store.del('impDraft'); renderImport();
-};
 function confirmTwice(btn, text) {
   if (btn.dataset.armed) { delete btn.dataset.armed; return true; }
   const orig = btn.textContent;
@@ -2364,12 +2368,68 @@ function confirmTwice(btn, text) {
   return false;
 }
 
-function impRowsVisible() {
-  const f = S.imp.filter;
-  return S.imp.rows.filter(r =>
-    f === 'all' ? true :
-    f === 'dup' ? r.stato !== 'nuovo' :
-    r.stato === 'nuovo' && !r.figlio);
+/* ---- Import più automatico (09/12/2026) ----
+   Le categorie sicure (proposte dal server o riconosciute dalle descrizioni già usate) sono già pronte;
+   si sceglie solo il resto, con le proposte come chip. Il modulo completo di ogni riga resta a un tocco. */
+function impSicura(testo) {
+  const t = categorieSuggerite(testo)[0];
+  return t && padreOf[t.g] && (t.punti >= 40 || (t.quota >= 0.6 && t.punti >= 3)) ? t : null;
+}
+function impCategorieSicure(I) {
+  I.rows.forEach(r => {
+    if (r.stato === 'nuovo' && !r.figlio) {
+      const t = impSicura(r.desc) || impSicura(r.nome || '');
+      if (t) { r.figlio = t.g; r.padre = padreOf[t.g]; r.fonte = t.motivo; }
+    }
+    if (r.daScegliere === undefined) r.daScegliere = r.stato === 'nuovo' && !r.figlio;
+  });
+}
+// proposte per una riga: suggerite dalle parole, poi le categorie più usate con lo stesso segno
+function impProposte(r) {
+  const out = [];
+  const add = g => { if (g && padreOf[g] && out.indexOf(g) < 0) out.push(g); };
+  categorieSuggerite(r.desc).forEach(x => add(x.g));
+  if (r.nome) categorieSuggerite(r.nome).forEach(x => add(x.g));
+  if (out.length < 3) {
+    const n = {};
+    (S.cfg.suggestions || []).forEach(x => { if (x.g && (!x.s || x.s === Math.sign(r.importo))) n[x.g] = (n[x.g] || 0) + 1; });
+    Object.keys(n).sort((a, b) => n[b] - n[a]).forEach(g => { if (out.length < 3) add(g); });
+  }
+  if (r.figlio && out.indexOf(r.figlio) < 0) out.unshift(r.figlio);
+  return out.slice(0, 4);
+}
+function impScegli(r, g) {
+  const I = S.imp;
+  r.figlio = g; r.padre = padreOf[g]; r.fonte = 'manuale'; r.sel = true;
+  // stesso esercente nello stesso file: stessa categoria, dove non l'hai già scelta tu
+  let n = 0;
+  if (!r.solo) I.rows.forEach(o => {
+    if (o !== r && !o.solo && o.chiave && o.chiave === r.chiave && o.fonte !== 'manuale') { o.figlio = g; o.padre = r.padre; o.fonte = 'come ' + (r.nome || 'sopra'); n++; }
+  });
+  if (n) toast(n === 1 ? 'Applicata anche a un altro movimento dello stesso esercente' : 'Applicata anche ad altri ' + n + ' movimenti dello stesso esercente');
+  saveImpDraft(); renderImport();
+}
+const giornoBreve = d => { const [, m, g] = d.split('-').map(Number); return g + ' ' + MESI[m - 1].slice(0, 3).toLowerCase(); };
+function impTitolo(r) { return r.nome || r.descrizione || r.desc || '(senza descrizione)'; }
+function impDaScegliere(r) {
+  const apri = el('button', { type: 'button', class: 'chip chip--piccola', 'aria-expanded': r.aperta ? 'true' : 'false', onclick: () => { r.aperta = !r.aperta; renderImport(); } }, r.aperta ? 'Chiudi' : 'Altra…');
+  return el('section', { class: 'tessera imp-scegli' + (r.figlio ? ' imp-scegli--fatto' : '') + (r.sel ? '' : ' imp-off') },
+    el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:12px' },
+      el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo', style: 'font-size:14.5px;font-weight:900' }, impTitolo(r)),
+        el('div', { class: 'voce__sotto' }, giornoBreve(r.data) + (r.descrizione && r.nome ? ' · ' + r.descrizione : ''))),
+      el('span', { class: 'voce__valore', style: 'font-size:15px' }, conSegno(r.importo))),
+    el('div', { class: 'imp-chips' }, ...impProposte(r).map(g => el('button', { type: 'button', class: 'chip chip--piccola chip--giallo', 'aria-pressed': r.figlio === g ? 'true' : 'false', onclick: () => impScegli(r, g) }, padreOf[g] === g ? g : padreOf[g] + ' › ' + g)), apri),
+    r.aperta ? impRowEl(r) : null);
+}
+function impPronto(r) {
+  const ok = r.sel && r.figlio;
+  return el('div', { class: 'imp-pronto' },
+    el('button', { type: 'button', class: 'voce imp-pronto__riga', onclick: () => { r.aperta = !r.aperta; renderImport(); } },
+      el('span', { class: 'distintivo' + (ok ? '' : ' distintivo--spento') }, ok ? '✓' : '–'),
+      el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, impTitolo(r)),
+        el('div', { class: 'voce__sotto' }, r.sel ? (r.padre && r.padre !== r.figlio ? r.padre + ' › ' : '') + (r.figlio || 'senza categoria') + (r.fonte && r.fonte !== 'manuale' ? ' · ' + r.fonte : r.fonte ? ' · scelta da te' : '') : 'Non verrà importato')),
+      el('span', { class: 'voce__valore' }, conSegno(r.importo))),
+    r.aperta ? impRowEl(r) : null);
 }
 function renderImport() {
   const has = !!(S.imp && S.imp.rows && S.imp.rows.length);
@@ -2378,25 +2438,32 @@ function renderImport() {
   $('impDone').classList.add('hidden');
   if (!has || !S.cfg) return;
   const I = S.imp;
-  $('impFileName').textContent = I.file;
-  const nuovi = I.rows.filter(r => r.stato === 'nuovo').length;
-  const dup = I.rows.length - nuovi;
-  const daFare = I.rows.filter(r => r.sel && r.stato !== 'importato' && !r.figlio).length;
-  const sugg = I.rows.filter(r => r.stato === 'nuovo' && r.figlio).length;
-  fill($('impKpis'), [
-    kpi('Conto', I.conto.nome, 'da ' + I.conto.fonte),
-    kpi('Movimenti nel file', String(I.rows.length), nuovi + ' nuovi · ' + dup + ' già presenti'),
-    kpi('Senza categoria', String(daFare), sugg + ' con categoria suggerita, da controllare'),
-    kpi('Periodo', periodoBreve(I.rows[I.rows.length - 1].data, I.rows[0].data), I.rows[0].data.slice(0, 4))
-  ]);
-  document.querySelectorAll('#impFilter button').forEach(b => {
-    b.classList.toggle('on', b.dataset.v === I.filter);
-    b.onclick = () => { I.filter = b.dataset.v; saveImpDraft(); renderImport(); };
-  });
-  $('impSelAll').onclick = () => { I.rows.forEach(r => { if (r.stato === 'nuovo') r.sel = true; }); saveImpDraft(); renderImport(); };
-  const vis = impRowsVisible();
-  fill($('impList'), vis.length ? vis.map(impRowEl) : [el('div', { class: 'card note' },
-    I.filter === 'todo' ? 'Tutti i movimenti hanno una categoria. Controlla le proposte in "Tutti" e poi premi Importa.' : 'Nessun movimento in questa vista.')]);
+  impCategorieSicure(I); // bozze salvate prima di questa versione
+  const nuovi = I.rows.filter(r => r.stato === 'nuovo'), presenti = I.rows.filter(r => r.stato !== 'nuovo');
+  const scegliere = nuovi.filter(r => r.daScegliere || (r.sel && !r.figlio)), pronti = nuovi.filter(r => scegliere.indexOf(r) < 0);
+  const mancano = nuovi.filter(r => r.sel && !r.figlio).length;
+  const sicure = nuovi.length - mancano;
+  const periodo = periodoBreve(I.rows[I.rows.length - 1].data, I.rows[0].data);
+  const annulla = el('button', { type: 'button', class: 'tasto-testo t-muto', id: 'impCancel' }, 'Annulla');
+  annulla.onclick = () => { if (!confirmTwice(annulla, 'Sicuro?')) return; S.imp = null; store.del('impDraft'); renderImport(); };
+  const testa = el('section', { class: 'tessera' },
+    el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:12px' }, el('span', { class: 'icona-tessera' }, window.Icone ? svgIco(Icone.strumento('imp', 26)) : null),
+      el('div', { class: 'voce__testi' }, el('div', { style: 'font-size:15px;font-weight:900' }, I.rows.length + (I.rows.length === 1 ? ' movimento, ' : ' movimenti, ') + periodo),
+        el('div', { class: 'voce__sotto', style: 'font-size:12.5px' }, (presenti.length ? presenti.length + (presenti.length === 1 ? ' già presente, saltato da solo' : ' già presenti, saltati da soli') : 'Nessun doppione') + ' · ' + I.conto.nome)),
+      annulla),
+    el('div', { class: 'imp-barra' }, sicure ? el('span', { class: 'imp-barra--verde', style: 'flex:' + sicure }) : null, mancano ? el('span', { class: 'imp-barra--giallo', style: 'flex:' + mancano }) : null),
+    el('div', { class: 'gruppo', style: 'padding:6px 0 0' }, el('span', { class: 't-verde' }, sicure + (sicure === 1 ? ' categoria sicura' : ' categorie sicure')),
+      el('span', { class: mancano ? 't-giallo' : 't-verde' }, mancano ? mancano + ' da scegliere' : 'tutto pronto')));
+  const N = 3, vediTutti = I.tutti || pronti.length <= N + 1;
+  fill($('impList'), [testa,
+    scegliere.length ? el('div', { class: 'sezione' }, 'Da scegliere · ' + (mancano || 'fatto')) : null,
+    ...scegliere.map(impDaScegliere),
+    pronti.length ? el('div', { class: 'sezione' }, 'Pronti · ' + pronti.length) : null,
+    pronti.length ? el('section', { class: 'tessera tessera--stretta' }, ...(vediTutti ? pronti : pronti.slice(0, N)).map(impPronto)) : null,
+    pronti.length && !vediTutti ? el('button', { type: 'button', class: 'tasto-testo t-verde imp-tutti', onclick: () => { I.tutti = true; renderImport(); } }, 'Controlla tutti e ' + pronti.length) : null,
+    presenti.length ? el('div', { class: 'sezione' }, 'Già nel foglio · ' + presenti.length) : null,
+    presenti.length ? (I.dup ? el('div', { class: 'imp-list' }, ...presenti.map(impRowEl))
+      : el('button', { type: 'button', class: 'tasto-testo t-muto imp-tutti', onclick: () => { I.dup = true; renderImport(); } }, 'Vedi i doppioni, se vuoi importarli comunque')) : null]);
   renderImpBar();
 }
 function periodoBreve(a, b) {
@@ -2409,7 +2476,7 @@ function impRowEl(r) {
   const chk = el('input', { type: 'checkbox', 'aria-label': 'Importa questo movimento' });
   chk.checked = !!r.sel;
   chk.disabled = r.stato === 'importato';
-  chk.onchange = () => { r.sel = chk.checked; saveImpDraft(); card.classList.toggle('off', !r.sel); renderImpBar(); };
+  chk.onchange = () => { r.sel = chk.checked; saveImpDraft(); renderImport(); };
   const desc = el('input', { class: 'f', value: r.desc, 'aria-label': 'Descrizione' });
   desc.oninput = () => { r.desc = desc.value; saveImpDraft(); };
   const selP = el('select', { class: 'sel' + (r.sel && !r.figlio ? ' missing' : ''), 'aria-label': 'Categoria' });
@@ -2429,7 +2496,7 @@ function impRowEl(r) {
     const c = S.cfg.categorie.find(c => c.padre === r.padre);
     if (!c || c.figli.indexOf(r.figlio) < 0) r.figlio = c && c.figli.length === 1 ? c.figli[0] : null;
     r.fonte = r.figlio ? 'manuale' : null;
-    fillF(); saveImpDraft(); updateBadges(); renderImpBar();
+    fillF(); saveImpDraft(); renderImport();
   };
   selF.onchange = () => {
     r.figlio = selF.value || null;
@@ -2448,7 +2515,7 @@ function impRowEl(r) {
       });
       if (n) { toast(n === 1 ? 'Applicata anche a un altro movimento dello stesso esercente' : 'Applicata anche ad altri ' + n + ' movimenti dello stesso esercente'); saveImpDraft(); renderImport(); return; }
     }
-    saveImpDraft(); updateBadges(); renderImpBar();
+    saveImpDraft(); renderImport();
   };
   const badges = el('div', { class: 'badges' });
   const updateBadges = () => {
@@ -2482,13 +2549,13 @@ function renderImpBar() {
   const ent = sel.filter(r => r.importo > 0).reduce((t, r) => t + r.importo, 0);
   const usc = sel.filter(r => r.importo < 0).reduce((t, r) => t - r.importo, 0);
   fill($('impSum'), [
-    el('div', null, el('b', null, sel.length + ' selezionati'), missing ? ' · ' + missing + ' senza categoria' : ''),
-    el('div', null, 'Entrate ' + eur(ent) + ' · Uscite ' + eur(usc))
+    el('div', null, el('b', null, sel.length + (sel.length === 1 ? ' movimento' : ' movimenti'))),
+    el('div', null, (ent ? conSegno(ent) : '') + (ent && usc ? ' · ' : '') + (usc ? conSegno(-usc) : ''))
   ]);
   const go = $('impGo');
   go.disabled = !sel.length || missing > 0;
   go.classList.remove('confirm');
-  go.textContent = 'Importa ' + (sel.length || '');
+  go.textContent = missing ? (missing === 1 ? 'Manca 1 categoria' : 'Mancano ' + missing + ' categorie') : 'Importa ' + sel.length + (sel.length === 1 ? ' movimento' : ' movimenti');
   clearTimeout(impConfirmTimer);
 }
 $('impGo').onclick = async () => {
@@ -4241,18 +4308,27 @@ async function bioDisponibile() {
 function mostraBlocco(modo, msg) {
   modoLock = modo;
   const a = accLocale();
+  if (modo === 'crea') S.onb = true;
+  const passo = { crea: 1, offerta: 2, aspetto: 3 }[modo], onb = !!S.onb && passo !== undefined;
+  $('lockPunti').classList.toggle('hidden', !onb);
+  fill($('lockPunti'), onb ? [0, 1, 2, 3].map(i => el('span', { class: i <= passo ? 'attivo' : '' })) : []);
+  if (window.Icone) $('lockIcona').innerHTML = Icone.strumento(modo === 'offerta' ? 'finger' : modo === 'aspetto' ? 'moon' : 'lock', 56);
+  $('lockTema').classList.toggle('hidden', modo !== 'aspetto');
+  $('pwdForza').classList.toggle('hidden', modo !== 'crea');
+  if (modo === 'aspetto') aggiornaTemiOnb();
   document.body.classList.add('bloccata');
   $('lock').classList.remove('hidden');
-  $('lockForm').classList.toggle('hidden', modo === 'offerta');
+  $('lockForm').classList.toggle('hidden', modo === 'offerta' || modo === 'aspetto');
   $('lockOffer').classList.toggle('hidden', modo !== 'offerta');
   $('lockPwd2Box').classList.toggle('hidden', modo !== 'crea');
   $('lockBio').classList.toggle('hidden', !(modo === 'accedi' && a && a.bio));
   $('lockPwd').autocomplete = modo === 'crea' ? 'new-password' : 'current-password';
-  $('lockTitle').textContent = modo === 'crea' ? 'Crea il tuo accesso' : modo === 'offerta' ? 'Sblocco con l\'impronta' : 'Finanze';
-  $('lockSub').textContent = modo === 'crea' ? 'Scegli utente e password per proteggere l\'app. Ti serviranno per entrare su ogni dispositivo.'
-    : modo === 'offerta' ? 'Vuoi entrare con l\'impronta su questo telefono? La password resterà valida come alternativa.'
+  $('lockTitle').textContent = modo === 'crea' ? 'Scegli una password' : modo === 'offerta' ? 'Sblocca con l\'impronta' : modo === 'aspetto' ? 'Chiaro o scuro?' : 'Finanze';
+  $('lockSub').textContent = modo === 'crea' ? 'Serve per aprire l\'app su ogni dispositivo. Non viaggia in chiaro: il telefono la trasforma prima di inviarla.'
+    : modo === 'offerta' ? 'Così non devi scrivere la password ogni volta. L\'app si blocca da sola dopo 5 minuti in background.'
+    : modo === 'aspetto' ? 'Puoi cambiarlo quando vuoi dal profilo.'
     : 'Inserisci utente e password' + (a && a.bio ? ', oppure usa l\'impronta.' : '.');
-  $('lockBtn').textContent = modo === 'crea' ? 'Crea accesso' : 'Accedi';
+  $('lockBtn').textContent = modo === 'crea' ? 'Avanti' : 'Accedi';
   if (a && a.utente && !$('lockUser').value) $('lockUser').value = a.utente;
   $('lockPwd').value = ''; $('lockPwd2').value = '';
   $('lockMsg').textContent = msg || '';
@@ -4340,7 +4416,7 @@ $('lockForm').onsubmit = async ev => {
   } catch (e) {
     msg.textContent = e instanceof NetError ? 'Sei offline: per il primo accesso serve la rete.' : e.message;
   } finally {
-    btn.disabled = false; btn.textContent = modoLock === 'crea' ? 'Crea accesso' : 'Accedi';
+    btn.disabled = false; btn.textContent = modoLock === 'crea' ? 'Avanti' : 'Accedi';
   }
 };
 // 09/12/2026: nell'app l'archivio cifrato usa la stessa password dell'accesso. La prima volta lo crea;
@@ -4357,8 +4433,22 @@ async function accessoRiuscito(r, utente, sale, dk) {
   store.set('auth', Object.assign({}, prima, { utente: r.utente || utente, sale, verif: await sha256(dk + ':locale') }));
   const a = accLocale();
   if (!a.bio && !a.bioNo && await bioDisponibile()) { mostraBlocco('offerta'); return; }
-  sblocca();
+  dopoImpronta();
 }
+// primo avvio: dopo l'impronta si sceglie l'aspetto, poi si entra
+function dopoImpronta() { if (S.onb) mostraBlocco('aspetto'); else sblocca(); }
+function aggiornaTemiOnb() { const t = store.get('theme', 'auto'); document.querySelectorAll('.tema-scelta').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === t ? 'true' : 'false')); }
+document.querySelectorAll('.tema-scelta').forEach(b => { b.onclick = () => { applyTheme(b.dataset.v, true); aggiornaTemiOnb(); }; });
+$('lockInizia').onclick = () => { S.onb = false; sblocca(); };
+// misura della password nuova: lunghezza e varietà dei caratteri
+$('lockPwd').addEventListener('input', () => {
+  if (modoLock !== 'crea') return;
+  const p = $('lockPwd').value, tipi = [/[a-z]/, /[A-Z]/, /\d/, /[^a-zA-Z\d]/].filter(x => x.test(p)).length;
+  const punti = !p ? 0 : p.length < PWD_MIN ? 1 : Math.min(4, 2 + (p.length >= 16) + (tipi >= 3));
+  const testi = ['', 'troppo corta', 'sufficiente', 'buona', 'ottima'], col = ['traccia', 'rosso', 'giallo', 'verde', 'verde'][punti];
+  $('pwdForza').querySelectorAll('.forza__barre span').forEach((x, i) => { x.style.background = i < punti ? 'var(--' + col + ')' : ''; });
+  const t = $('pwdForza').querySelector('.forza__testo'); t.textContent = p ? p.length + ' caratteri · ' + testi[punti] : ''; t.style.color = 'var(--' + col + '-testo, var(--muto))';
+});
 
 /* --- impronta --- */
 async function attivaImpronta() {
@@ -4397,9 +4487,9 @@ $('lockBio').onclick = sbloccaConImpronta;
 $('lockOfferSi').onclick = async () => {
   try { await attivaImpronta(); toast('Impronta attivata su questo telefono'); }
   catch (e) { toast('Impronta non attivata: ' + (e.name === 'NotAllowedError' ? 'annullato' : e.message), true); }
-  sblocca();
+  dopoImpronta();
 };
-$('lockOfferNo').onclick = () => { store.set('auth', Object.assign({}, accLocale(), { bioNo: true })); sblocca(); };
+$('lockOfferNo').onclick = () => { store.set('auth', Object.assign({}, accLocale(), { bioNo: true })); dopoImpronta(); };
 
 /* --- blocco automatico dopo 5 minuti in background --- */
 document.addEventListener('visibilitychange', () => {
