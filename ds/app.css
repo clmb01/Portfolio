@@ -139,7 +139,7 @@ body.senza-barra{padding-bottom:0}
 #v-ins .sugg button{font-family:inherit}
 
 /* Strumenti di Analisi (09/12/2026) */
-.an-desc{background:var(--incavo);border-radius:14px;padding:10px 12px;font-size:12.5px;font-weight:600;color:var(--muto);line-height:1.4;border-left:4px solid var(--giallo)}
+.an-desc{background:none;border:0;padding:0 2px;margin:14px 0 4px;font-size:12.5px;font-weight:600;color:var(--muto);line-height:1.45}
 #anBody>.tessera,#anBody>.mov-nota{margin-top:14px}
 #anBody>.kpis+.tessera{margin-top:16px}
 .tasto-testo.t-verde{color:var(--verde-testo)}
@@ -326,3 +326,23 @@ body.senza-barra{padding-bottom:0}
 .sd-sintesi__titolo{font-size:21px;font-weight:900}
 .sd-sintesi__ico{flex:none;display:grid;place-items:center}
 #sdBody .sd-sez{margin:6px 0 10px}
+/* Ricerca con filtri (09/12/2026, tavola H-Filtri) */
+#v-cerca{display:flex;flex-direction:column;gap:12px}
+#v-cerca.hidden{display:none}
+.cer-filtri{display:flex;flex-direction:column;gap:10px}
+#cerBody{display:flex;flex-direction:column;gap:12px}
+.cer-pannello{display:flex;flex-direction:column;gap:14px;padding:16px}
+.cer-gruppo{display:flex;flex-direction:column;gap:8px}
+.cer-gruppo>.etichetta{font-size:13px;font-weight:800;color:var(--muto)}
+.cer-gruppo .fila{gap:8px}
+.cer-azzera{border:0;background:none;color:var(--verde-testo);font:inherit;font-size:14px;font-weight:900;cursor:pointer}
+.cer-ico{display:inline-grid;place-items:center}
+.cer-ico svg{width:16px;height:16px}
+.cer-figli{padding-left:6px}
+.chip--blu[aria-pressed="true"]{border:2px solid var(--blu)}
+/* Risultato in una frase in cima agli strumenti (09/12/2026) */
+.an-eroe{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.an-eroe__segno{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:18px}
+.an-eroe__segno--buono{background:var(--verde);color:var(--verde-inchiostro)}
+.an-eroe__segno--cattivo{background:var(--arancio);color:var(--arancio-inchiostro)}
+#v-an .filters{margin-bottom:12px}

@@ -1162,7 +1162,7 @@ function renderMovimenti() {
   const chip = (testo, on, azione, extra) => el('button', { type: 'button', class: 'chip chip--piccola chip--blu', 'aria-pressed': on ? 'true' : 'false', onclick: azione }, testo, extra || null);
   const conti = S.cfg.conti || [];
   fill($('movFiltri'), [
-    chip('Filtri', false, () => { S.cerUi.q = F.q; const c = $('cerQ'); if (c) c.value = F.q; go('cerca'); }),
+    chip('Filtri', false, () => { S.cerUi.q = F.q; S.cerUi.pannello = true; const c = $('cerQ'); if (c) c.value = F.q; go('cerca'); }),
     chip('Questo mese', F.mese, () => { F.mese = !F.mese; renderMovimenti(); }),
     chip(F.conto === 'tutti' ? 'Tutti i conti' : F.conto, F.conto !== 'tutti', () => { // ogni tocco passa al conto successivo
       const i = conti.indexOf(F.conto); F.conto = i + 1 < conti.length ? conti[i + 1] : 'tutti'; renderMovimenti(); }),
@@ -3739,7 +3739,13 @@ function anYoY() {
   const nome = { uscite: 'Uscite', entrate: 'Entrate', risparmio: 'Risparmio' }[U.metrica];
   const buono = U.metrica === 'uscite' ? d < 0 : d > 0;
   const periodo = inCorso ? 'dal 1 gennaio al ' + oggi.g + ' ' + MESI_LUNGHI[mFine].toLowerCase() : 'tutto l\'anno';
+  const cosa = U.metrica === 'uscite' ? (d < 0 ? 'spesi in meno' : 'spesi in più') : U.metrica === 'entrate' ? (d > 0 ? 'entrati in più' : 'entrati in meno') : (d > 0 ? 'risparmiati in più' : 'risparmiati in meno');
   fill($('anBody'), [
+    // 09/12/2026: in cima il risultato in una frase, come nella tavola H-AnnoSuAnno
+    totB || totA ? el('section', { class: 'tessera an-eroe' }, el('span', { class: 'an-eroe__segno an-eroe__segno--' + (buono ? 'buono' : 'cattivo') }, d >= 0 ? '▲' : '▼'),
+      el('div', null, el('div', { class: 'voce__sotto' }, (inCorso ? 'Al ' + oggi.g + ' ' + MESI_LUNGHI[mFine].toLowerCase() : 'Nel ' + yA) + ', rispetto al ' + yB),
+        el('div', { class: 'cifra cifra--grande' }, (d > 0 ? '+' : d < 0 ? '−' : '') + eur0(Math.abs(d))),
+        el('div', { class: buono ? 't-verde' : 't-arancio', style: 'font-size:13px;font-weight:800' }, cosa + (totB ? ' · ' + pct(d / Math.abs(totB) * 100, 1) : '')))) : null,
     el('div', { class: 'kpis' },
       kpi(nome + ' ' + yA, eur0(totA), periodo, 'var(--s1)'),
       kpi(nome + ' ' + yB, eur0(totB), inCorso ? 'stesso periodo, stessa data' : 'tutto l\'anno', 'var(--cmpB)'),
@@ -4734,72 +4740,95 @@ function esportaCsv(lista, nome) {
   toast('Esportate ' + lista.length + ' operazioni in CSV');
 }
 
+// 09/12/2026: Ricerca come la tavola H-Filtri: campo di ricerca, pannello dei filtri a chip, risultati per giorno o per mese
+const CER_VUOTO = { q: '', periodo: 'tutto', dal: '', al: '', conto: 'tutti', cat: 'tutte', tipo: 'tutte', min: '', max: '', n: 50 };
 function renderCerca() {
   if (!S.an) return;
   chartDefaults();
   const U = S.cerUi, ops = sdOps();
+  if (U.raggr === undefined) U.raggr = 'giorno';
   const anni = [...new Set(ops.map(o => o.d.slice(0, 4)))].sort().reverse();
-  const padri = {}; ops.forEach(o => { if (o.pad) (padri[o.pad] = padri[o.pad] || new Set()).add(o.fig); });
-  // filtri (creati una volta sola: la casella di testo non deve perdere il fuoco mentre scrivi)
-  if (!$('cerQ')) {
-    const q = el('input', { id: 'cerQ', class: 'f cer-q', type: 'search', placeholder: 'Cerca: es. amazon, pizza, bolletta…', value: U.q, autocomplete: 'off', 'aria-label': 'Cerca' });
-    q.oninput = () => { clearTimeout(cerTimer); cerTimer = setTimeout(() => { U.q = q.value; U.n = 50; renderCerca(); }, 200); };
-    fill($('cerFiltri'), [q, el('div', { id: 'cerSel', class: 'filters cer-sel' }), el('div', { id: 'cerDate', class: 'filters cer-sel' })]);
-  }
+  const padri = {}, nPad = {}; ops.forEach(o => { if (o.pad) { (padri[o.pad] = padri[o.pad] || new Set()).add(o.fig); nPad[o.pad] = (nPad[o.pad] || 0) + 1; } });
   const ch = (k, v) => { U[k] = v; U.n = 50; renderCerca(); };
-  const catSel = el('select', { class: 'sel', 'aria-label': 'Categoria' }, el('option', { value: 'tutte' }, 'Tutte le categorie'),
-    Object.keys(padri).sort().map(p => el('optgroup', { label: p }, el('option', { value: 'P:' + p }, 'Tutta ' + p), [...padri[p]].sort().map(f => el('option', { value: 'F:' + f }, f)))));
-  catSel.value = U.cat; catSel.onchange = () => ch('cat', catSel.value);
-  const num = (k, ph) => { const i = el('input', { class: 'f cer-num', inputmode: 'decimal', placeholder: ph, value: U[k], 'aria-label': ph }); i.onchange = () => ch(k, i.value.trim()); return i; };
+  const attivi = [U.periodo !== 'tutto', U.conto !== 'tutti', U.cat !== 'tutte', U.tipo !== 'tutte', !!(U.min || U.max)].filter(Boolean).length;
+  // il campo di testo si crea una volta sola: non deve perdere il fuoco mentre scrivi
+  if (!$('cerQ')) {
+    const q = el('input', { id: 'cerQ', type: 'search', placeholder: 'Cerca: amazon, pizza, bolletta…', value: U.q, autocomplete: 'off', 'aria-label': 'Cerca' });
+    q.oninput = () => { clearTimeout(cerTimer); cerTimer = setTimeout(() => { U.q = q.value; U.n = 50; renderCerca(); }, 200); };
+    fill($('cerFiltri'), [el('label', { class: 'cerca' }, svgIco(lenteSvg), q), el('div', { id: 'cerSel', class: 'fila fila--scorre' })]);
+  }
+  const chip = (t, on, fn, extra) => el('button', { type: 'button', class: 'chip chip--piccola chip--blu', 'aria-pressed': on ? 'true' : 'false', onclick: fn }, extra || null, t);
+  const etPer = { tutto: 'Tutto il periodo', mese: 'Questo mese', '12m': 'Ultimi 12 mesi', date: 'Dal… al…' }[U.periodo] || 'Anno ' + U.periodo;
+  const etCat = U.cat === 'tutte' ? null : U.cat.slice(2);
+  // riga riassuntiva: Filtri apre il pannello, i filtri attivi si tolgono con un tocco
   fill($('cerSel'), [
-    sel('cerPer', [['tutto', 'Tutto il periodo'], ['mese', 'Questo mese'], ['12m', 'Ultimi 12 mesi']].concat(anni.map(y => [y, 'Anno ' + y]), [['date', 'Dal… al…']]), U.periodo, v => ch('periodo', v), 'Periodo'),
-    sel('cerConto', [['tutti', 'Tutti i conti']].concat(S.an.conti.map(c => [c, c])), U.conto, v => ch('conto', v), 'Conto'),
-    catSel,
-    sel('cerTipo', [['tutte', 'Entrate e uscite'], ['uscite', 'Solo uscite'], ['entrate', 'Solo entrate']], U.tipo, v => ch('tipo', v), 'Tipo'),
-    el('span', { class: 'cer-imp' }, el('span', { class: 'hint' }, 'Importo'), num('min', 'da €'), num('max', 'a €'))]);
-  const dIn = (k, lab) => { const i = el('input', { class: 'f cer-num', type: 'date', value: U[k], 'aria-label': lab }); i.onchange = () => ch(k, i.value); return i; };
-  fill($('cerDate'), U.periodo === 'date' ? [el('span', { class: 'hint' }, 'Dal'), dIn('dal', 'Dal'), el('span', { class: 'hint' }, 'al'), dIn('al', 'Al')] : []);
-  $('cerDate').classList.toggle('hidden', U.periodo !== 'date');
+    el('button', { type: 'button', class: 'chip chip--piccola', 'aria-expanded': U.pannello ? 'true' : 'false', onclick: () => { U.pannello = !U.pannello; renderCerca(); } },
+      svgIco('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>'), 'Filtri' + (attivi ? ' · ' + attivi : '')),
+    U.periodo !== 'tutto' ? chip(etPer + ' ✕', true, () => ch('periodo', 'tutto')) : null,
+    U.tipo !== 'tutte' ? chip((U.tipo === 'uscite' ? 'Uscite' : 'Entrate') + ' ✕', true, () => ch('tipo', 'tutte')) : null,
+    U.conto !== 'tutti' ? chip(U.conto + ' ✕', true, () => ch('conto', 'tutti')) : null,
+    etCat ? chip(etCat + ' ✕', true, () => ch('cat', 'tutte')) : null,
+    U.min || U.max ? chip((U.min ? 'da ' + U.min + ' €' : '') + (U.min && U.max ? ' ' : '') + (U.max ? 'a ' + U.max + ' €' : '') + ' ✕', true, () => { U.min = ''; U.max = ''; ch('n', 50); }) : null]);
 
   const lista = filtraCerca();
-  const usc = lista.filter(o => o.imp < 0).reduce((s, o) => s - o.imp, 0), ent = lista.filter(o => o.imp > 0).reduce((s, o) => s + o.imp, 0);
+  const usc = lista.filter(o => o.imp < 0).reduce((t, o) => t - o.imp, 0), ent = lista.filter(o => o.imp > 0).reduce((t, o) => t + o.imp, 0);
   const ord = lista.slice().sort(U.ord === 'importo' ? (a, b) => Math.abs(b.imp) - Math.abs(a.imp) : (a, b) => b.d.localeCompare(a.d) || (b.id - a.id));
-  const attivi = U.q || U.periodo !== 'tutto' || U.conto !== 'tutti' || U.cat !== 'tutte' || U.tipo !== 'tutte' || U.min || U.max;
+
+  // pannello dei filtri (tavola H-Filtri)
+  const seg = (k, voci) => el('div', { class: 'segmenti segmenti--blu' }, ...voci.map(([v, t]) => el('button', { type: 'button', 'aria-pressed': U[k] === v ? 'true' : 'false', onclick: () => ch(k, v) }, t)));
+  const gruppo = (t, ...c) => el('div', { class: 'cer-gruppo' }, el('div', { class: 'etichetta' }, t), ...c);
+  const padriOrd = Object.keys(padri).sort((a, b) => nPad[b] - nPad[a]);
+  const padreSel = U.cat.slice(0, 2) === 'P:' ? U.cat.slice(2) : U.cat.slice(0, 2) === 'F:' ? (ops.find(o => o.fig === U.cat.slice(2)) || {}).pad : null;
+  const visibili = U.tuttePadri ? padriOrd : padriOrd.slice(0, 4).concat(padreSel && padriOrd.slice(0, 4).indexOf(padreSel) < 0 ? [padreSel] : []);
+  const numIn = (k, ph) => { const i = el('input', { class: 'input', inputmode: 'decimal', placeholder: ph, value: U[k], 'aria-label': ph }); i.onchange = () => ch(k, i.value.trim()); return i; };
+  const dIn = (k, lab) => { const i = el('input', { class: 'input', type: 'date', value: U[k], 'aria-label': lab }); i.onchange = () => ch(k, i.value); return i; };
+  const pannello = U.pannello ? el('section', { class: 'tessera cer-pannello' },
+    el('div', { class: 'tessera__testa' }, el('span', { class: 'tessera__titolo', style: 'font-size:20px' }, 'Filtri'),
+      el('button', { type: 'button', class: 'cer-azzera', onclick: () => { Object.assign(U, CER_VUOTO, { pannello: true }); $('cerQ').value = ''; renderCerca(); } }, 'Azzera')),
+    gruppo('Periodo', el('div', { class: 'fila' }, ...[['tutto', 'Tutto'], ['mese', 'Questo mese'], ['12m', 'Ultimi 12 mesi']].concat(anni.slice(0, 3).map(y => [y, y]), [['date', 'Dal… al…']]).map(([v, t]) => chip(t, U.periodo === v, () => ch('periodo', v)))),
+      U.periodo === 'date' ? el('div', { class: 'griglia', style: 'margin-top:8px' }, dIn('dal', 'Dal'), dIn('al', 'Al')) : null),
+    gruppo('Tipo', seg('tipo', [['tutte', 'Tutte'], ['uscite', 'Uscite'], ['entrate', 'Entrate']])),
+    gruppo('Conto', el('div', { class: 'fila' }, chip('Tutti', U.conto === 'tutti', () => ch('conto', 'tutti')), ...S.an.conti.map(c => chip(c, U.conto === c, () => ch('conto', c))))),
+    gruppo('Categoria', el('div', { class: 'fila' }, chip('Tutte', U.cat === 'tutte', () => ch('cat', 'tutte')),
+      ...visibili.map(p => chip(p, padreSel === p, () => ch('cat', padreSel === p ? 'tutte' : 'P:' + p), el('span', { class: 'cer-ico' }, icoCategoria(p)))),
+      padriOrd.length > 4 ? el('button', { type: 'button', class: 'chip chip--piccola', onclick: () => { U.tuttePadri = !U.tuttePadri; renderCerca(); } }, U.tuttePadri ? 'meno' : '··· + altre') : null),
+      padreSel && padri[padreSel] && padri[padreSel].size > 1 ? el('div', { class: 'fila cer-figli' }, ...[...padri[padreSel]].sort().map(f => chip(f, U.cat === 'F:' + f, () => ch('cat', U.cat === 'F:' + f ? 'P:' + padreSel : 'F:' + f)))) : null),
+    gruppo('Importo', el('div', { class: 'griglia' }, el('div', { class: 'campo' }, el('span', { class: 'etichetta' }, 'Da'), numIn('min', '0 €')), el('div', { class: 'campo' }, el('span', { class: 'etichetta' }, 'A'), numIn('max', 'nessun limite')))),
+    gruppo('Ordina', seg('ord', [['data', 'Più recenti'], ['importo', 'Importo più alto']])),
+    gruppo('Raggruppa', seg('raggr', [['giorno', 'Per giorno'], ['mese', 'Mese per mese']])),
+    el('button', { type: 'button', class: 'bottone', onclick: () => { U.pannello = false; renderCerca(); } }, lista.length ? 'Mostra ' + lista.length + (lista.length === 1 ? ' movimento' : ' movimenti') : 'Nessun movimento'),
+    lista.length ? el('button', { type: 'button', class: 'bottone bottone--fantasma', onclick: () => esportaCsv(ord) }, 'Esporta CSV dei risultati') : null) : null;
+
   // mesi per il grafico
   const M = {}; lista.forEach(o => { const k = o.d.slice(0, 7); const m = M[k] || (M[k] = { u: 0, e: 0 }); if (o.imp < 0) m.u -= o.imp; else m.e += o.imp; });
   const ks = Object.keys(M).sort(); const mesi = [];
   if (ks.length) { let [y, m] = ks[0].split('-').map(Number); const [y2, m2] = ks[ks.length - 1].split('-').map(Number);
     while (y < y2 || (y === y2 && m <= m2)) { mesi.push(y + '-' + String(m).padStart(2, '0')); m++; if (m > 12) { m = 1; y++; } } }
-  const nMesi = mesi.length || 1;
-  const conUsc = usc > 0, conEnt = ent > 0;
-  const rigaCer = o => {
-    const del = el('button', { class: 'del', type: 'button' }, 'Elimina'); del.onclick = () => sdElimina(del, o);
-    return el('div', { class: 'item' },
-      el('span', { class: 'dot', style: 'background:' + (o.imp < 0 ? 'var(--s2)' : 'var(--in)') }),
-      el('div', { class: 'm' }, el('div', { class: 'd' }, o.desc || o.fig || '(senza descrizione)'),
-        el('div', { class: 's' }, fmtD(o.d) + ' · ' + (o.pad ? o.pad + ' › ' : '') + (o.fig || 'senza categoria') + ' · ' + o.conto + (o.extra ? ' · ' + o.extra : ''))),
-      el('div', { class: 'a' }, eur(o.imp)),
-      o.id !== undefined ? el('div', { class: 'sd-az' }, el('button', { class: 'edit-btn sd-mod', type: 'button', onclick: () => sdModifica(o) }, 'Modifica'), del) : null);
-  };
-  fill($('cerBody'), [
-    el('div', { class: 'kpis' },
-      kpi('Operazioni', String(lista.length), attivi ? 'su ' + ops.length + ' in totale' : 'tutte le operazioni', 'var(--s1)'),
-      kpi('Uscite', eur0(usc), conUsc ? 'media ' + eur0(usc / Math.max(1, lista.filter(o => o.imp < 0).length)) + ' a operazione' : '', 'var(--s2)'),
-      kpi('Entrate', eur0(ent), conEnt ? 'media ' + eur0(ent / Math.max(1, lista.filter(o => o.imp > 0).length)) + ' a operazione' : '', 'var(--in)'),
+  const nMesi = mesi.length || 1, conUsc = usc > 0, conEnt = ent > 0, filtrato = attivi || U.q;
+  // righe come in Movimenti, raggruppate per giorno o per mese; un tocco apre la modifica
+  const riga = o => el('a', { href: '#', class: 'voce', onclick: e => { e.preventDefault(); if (o.id !== undefined) sdModifica(o); } },
+    el('span', { class: 'icona-tessera' }, icoCategoria(o.fig, o.pad, o.desc)),
+    el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, o.desc || o.fig || '(senza descrizione)'), el('div', { class: 'voce__sotto' }, (o.fig || 'senza categoria') + ' · ' + o.conto)),
+    el('span', { class: 'voce__valore' + (o.imp > 0 ? ' t-verde' : '') }, conSegno(o.imp)));
+  const gruppi = [];
+  if (U.ord === 'importo') gruppi.push({ t: 'Per importo', ops: ord.slice(0, U.n) });
+  else ord.slice(0, U.n).forEach(o => {
+    const k = U.raggr === 'mese' ? o.d.slice(0, 7) : o.d, g = gruppi[gruppi.length - 1];
+    if (g && g.k === k) g.ops.push(o); else gruppi.push({ k, t: U.raggr === 'mese' ? MESI_LUNGHI[Number(k.slice(5)) - 1] + ' ' + k.slice(0, 4) : giornoLeggibile(k), ops: [o] });
+  });
+  fill($('cerBody'), [pannello,
+    el('div', { class: 'griglia' },
+      kpi('Operazioni', String(lista.length), filtrato ? 'su ' + ops.length + ' in totale' : 'tutte le operazioni'),
+      kpi('Uscite', eur0(usc), conUsc ? 'media ' + eur0(usc / Math.max(1, lista.filter(o => o.imp < 0).length)) + ' a operazione' : ''),
+      kpi('Entrate', eur0(ent), conEnt ? 'media ' + eur0(ent / Math.max(1, lista.filter(o => o.imp > 0).length)) + ' a operazione' : ''),
       kpi('Saldo', signed(ent - usc), mesi.length ? 'in ' + nMesi + (nMesi === 1 ? ' mese' : ' mesi') + ' · ' + eur0((usc - ent) / nMesi) + ' al mese di spesa netta' : '')),
-    lista.length && mesi.length > 1 ? el('div', { class: 'an-grid' }, card('', el('p', { class: 'ct' }, 'Mese per mese'),
-      el('p', { class: 'cs' }, attivi ? 'Solo le operazioni trovate' : 'Tutte le operazioni'),
-      legenda([conUsc ? { t: 'Uscite', col: 'var(--s2)', bar: 1 } : null, conEnt ? { t: 'Entrate', col: 'var(--in)', bar: 1 } : null].filter(Boolean)), chartBox('cerChart'))) : null,
-    el('div', { class: 'card', style: 'margin-top:12px' },
-      el('div', { class: 'cer-head' },
-        el('p', { class: 'ct' }, lista.length ? (lista.length === 1 ? '1 operazione' : lista.length + ' operazioni') : 'Nessuna operazione trovata'),
-        el('div', { class: 'cer-az' },
-          segEl([['data', 'Più recenti'], ['importo', 'Importo più alto']], U.ord, v => { U.ord = v; renderCerca(); }),
-          lista.length ? el('button', { class: 'chip sm', type: 'button', onclick: () => esportaCsv(ord) }, 'Esporta CSV') : null,
-          attivi ? el('button', { class: 'link', type: 'button', onclick: () => { Object.assign(U, { q: '', periodo: 'tutto', dal: '', al: '', conto: 'tutti', cat: 'tutte', tipo: 'tutte', min: '', max: '', n: 50 }); $('cerQ').value = ''; renderCerca(); } }, 'Azzera filtri') : null)),
-      lista.length ? el('div', null, ord.slice(0, U.n).map(rigaCer),
-        ord.length > U.n ? el('button', { class: 'link', type: 'button', style: 'margin-top:10px', onclick: () => { U.n += 100; renderCerca(); } }, 'Mostra altre ' + Math.min(100, ord.length - U.n)) : null)
-        : el('div', { class: 'note' }, 'Prova a togliere qualche filtro o a scrivere meno parole.'))
+    lista.length && mesi.length > 1 ? el('section', { class: 'tessera' }, el('div', { class: 'tessera__titolo' }, 'Mese per mese'),
+      el('div', { class: 'tessera__sotto' }, filtrato ? 'Solo le operazioni trovate' : 'Tutte le operazioni'),
+      legenda([conUsc ? { t: 'Uscite', col: 'var(--s2)', bar: 1 } : null, conEnt ? { t: 'Entrate', col: 'var(--in)', bar: 1 } : null].filter(Boolean)), chartBox('cerChart')) : null,
+    lista.length ? null : el('section', { class: 'tessera voce__sotto' }, 'Nessuna operazione trovata. Prova a togliere qualche filtro o a scrivere meno parole.'),
+    ...gruppi.flatMap(g => [el('div', { class: 'gruppo' }, el('span', null, g.t), el('span', null, conSegno(Math.round(g.ops.reduce((t, o) => t + o.imp, 0) * 100) / 100))),
+      el('section', { class: 'tessera tessera--stretta' }, ...g.ops.map(riga))]),
+    ord.length > U.n ? el('button', { type: 'button', class: 'tasto-testo t-verde', style: 'align-self:center', onclick: () => { U.n += 100; renderCerca(); } }, 'Mostra altre ' + Math.min(100, ord.length - U.n)) : null
   ]);
   if (lista.length && mesi.length > 1) makeChart('cerChart', { type: 'bar', data: { labels: mesi.map(k => MESI[Number(k.slice(5)) - 1] + ' ' + k.slice(2, 4)), datasets: [
     conUsc ? Object.assign({ label: 'Uscite', data: mesi.map(k => M[k] ? Math.round(M[k].u * 100) / 100 : 0), backgroundColor: css('--s2') }, barOpts) : null,
