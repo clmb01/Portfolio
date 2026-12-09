@@ -31,9 +31,8 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - name: APK di prova (firmato con la chiave di debug, installabile a mano)
-        env:
-          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
         run: |
+          export NDK_HOME="$ANDROID_NDK_LATEST_HOME" # NDK già installato sui runner di GitHub
           npx tauri android init --ci
           npx tauri android build --debug --apk --target aarch64
       - uses: actions/upload-artifact@v7
