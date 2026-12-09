@@ -3497,7 +3497,7 @@ function anCashFlow() {
       card('', el('p', { class: 'ct' }, 'Entrate, uscite e risparmio netto'),
         el('p', { class: 'cs' }, U.conto + ', ' + y + (conGiro ? ' · la linea tratteggiata comprende anche i giroconti, cioè quanto è cambiato davvero il saldo del conto'
           : ' · nessun giroconto su questo conto nell\'anno, quindi la variazione del conto coincide con il risparmio netto')),
-        legenda([{ t: 'Entrate', col: 'var(--in)', bar: 1 }, { t: 'Uscite', col: 'var(--s2)', bar: 1 }, { t: 'Risparmio netto', col: 'var(--s1)' }].concat(conGiro ? [{ t: 'Variazione del conto', col: 'var(--muted)', dash: 1 }] : [])),
+        legenda([{ t: 'Entrate', col: 'var(--in)', bar: 1 }, { t: 'Uscite', col: 'var(--s2)', bar: 1 }, { t: 'Risparmio netto', col: 'var(--giallo)', dash: 1 }].concat(conGiro ? [{ t: 'Variazione del conto', col: 'var(--muted)', dash: 1 }] : [])),
         chartBox('anCf', true)),
       card('', el('p', { class: 'ct' }, 'Mese per mese'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
         el('thead', null, el('tr', null, ['Mese', 'Entrate', 'Uscite', 'Risparmio', 'Giroconti', 'Variazione'].map(h => el('th', null, h)))),
@@ -3512,7 +3512,7 @@ function anCashFlow() {
     data: { labels: mesi.map(k => MESI[k % 12]), datasets: [
       Object.assign({ label: 'Entrate', data: mesi.map(k => r2(M[k].e)), backgroundColor: css('--in'), order: 2 }, barOpts),
       Object.assign({ label: 'Uscite', data: mesi.map(k => r2(M[k].u)), backgroundColor: css('--s2'), order: 2 }, barOpts),
-      lineDs('Risparmio netto', mesi.map(k => r2(M[k].e - M[k].u)), css('--s1'), { order: 1, pointRadius: 3 }),
+      lineDs('Risparmio netto', mesi.map(k => r2(M[k].e - M[k].u)), css('--giallo'), { order: 1, pointRadius: 3, borderDash: [5, 4] }),
       conGiro ? lineDs('Variazione del conto', mesi.map(k => r2(M[k].e - M[k].u + M[k].gi - M[k].go)), css('--muted'), { order: 0, borderDash: [5, 4], pointRadius: 2 }) : null
     ].filter(Boolean) },
     options: optsIndex()
@@ -3578,7 +3578,7 @@ function anSaldo() {
             el('td', null, el('b', null, eur(riepilogo.reduce((t, r) => t + r.saldo, 0)))))))),
         el('p', { class: 'note' }, 'Senza saldo iniziale il saldo calcolato parte da zero: impostalo per ogni conto per avere valori confrontabili con la banca.')))
   ]);
-  makeChart('anSaldo', { type: 'line', data: { labels: vis.map(x => etichettaMese(x.k)), datasets: [lineDs('Saldo', vis.map(x => x.s), css('--s1'))] }, options: optsIndex() });
+  makeChart('anSaldo', { type: 'line', data: { labels: vis.map(x => etichettaMese(x.k)), datasets: [lineDs('Saldo', vis.map(x => x.s), css('--viola'))] }, options: optsIndex() });
 }
 
 /* 3 ─ Spese fisse e variabili ─────────────────────────────────────── */
@@ -3702,8 +3702,8 @@ function anCategoria() {
     el('div', { class: 'an-grid' },
       card('', el('p', { class: 'ct' }, (tipo === 'P' ? 'Categoria ' : 'Sottocategoria ') + nome),
         el('p', { class: 'cs' }, (entrata ? 'Entrate' : 'Uscite') + ' · ' + np + ', con la media degli ultimi 3 mesi' + (anno ? ' e lo stesso mese dell\'anno prima' : '')),
-        legenda([{ t: entrata ? 'Entrate del mese' : 'Uscite del mese', col: entrata ? 'var(--in)' : 'var(--s2)', bar: 1 }, { t: 'Media 3 mesi', col: 'var(--s1)' }]
-          .concat(anno ? [{ t: String(Number(per) - 1), col: 'var(--cmpB)', dash: 1 }] : [])), chartBox('anCat')),
+        legenda([{ t: entrata ? 'Entrate del mese' : 'Uscite del mese', col: entrata ? 'var(--in)' : 'var(--s2)', bar: 1 }, { t: 'Media 3 mesi', col: 'var(--giallo)' }]
+          .concat(anno ? [{ t: String(Number(per) - 1), col: 'var(--muto)', dash: 1 }] : [])), chartBox('anCat')),
       card('', el('p', { class: 'ct' }, 'Confronto con l\'anno prima'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
         el('thead', null, el('tr', null, ['Mese', 'Importo', 'Anno prima', 'Differenza'].map(h => el('th', null, h)))),
         el('tbody', null, mesi.slice().reverse().map(k => { const a = v(k), b = v(k - 12);
@@ -3711,8 +3711,8 @@ function anCategoria() {
   ]);
   makeChart('anCat', { type: 'bar', data: { labels: mesi.map(k => anno ? MESI[k % 12] : etichettaMese(k)), datasets: [
     Object.assign({ label: entrata ? 'Entrate' : 'Uscite', data: serie, backgroundColor: col, order: 2 }, barOpts),
-    lineDs('Media 3 mesi', mobile, css('--s1'), { order: 1 }),
-    anno ? lineDs(String(Number(per) - 1), prima, css('--cmpB'), { order: 0, borderDash: [5, 4] }) : null].filter(Boolean) }, options: optsIndex({ beginAtZero: true }) });
+    lineDs('Media 3 mesi', mobile, css('--giallo'), { order: 1 }),
+    anno ? lineDs(String(Number(per) - 1), prima, css('--muto'), { order: 0, borderDash: [5, 4] }) : null].filter(Boolean) }, options: optsIndex({ beginAtZero: true }) });
 }
 
 /* 6 ─ Anno su anno (cumulato) ─────────────────────────────────────── */
@@ -3753,15 +3753,15 @@ function anYoY() {
       kpi(nome + ' ' + yB + ' intero', eur0(cB[11]), 'tutto l\'anno')),
     el('div', { class: 'an-grid' },
       card('', el('p', { class: 'ct' }, nome + ' cumulate dall\'inizio dell\'anno'), el('p', { class: 'cs' }, yA + ' contro ' + yB + ' · ' + notaEscluse()),
-        legenda([{ t: String(yA), col: 'var(--s1)' }, { t: String(yB), col: 'var(--cmpB)', dash: 1 }]), chartBox('anYoy', true)),
+        legenda([{ t: String(yA), col: 'var(--verde)' }, { t: String(yB), col: 'var(--muto)', dash: 1 }]), chartBox('anYoy', true)),
       card('', el('p', { class: 'ct' }, 'Mese per mese'), el('div', { class: 'tbl-wrap' }, el('table', { class: 'tbl' },
         el('thead', null, el('tr', null, ['Mese', String(yA), String(yB), 'Differenza'].map(h => el('th', null, h)))),
         el('tbody', null, MESI_LUNGHI.map((nm, i) => { const a = i <= mFine ? cA[i] - (cA[i - 1] || 0) : null, b = cB[i] - (cB[i - 1] || 0);
           return el('tr', null, el('td', null, nm), el('td', null, a === null ? '—' : eur(a)), el('td', null, eur(b)), el('td', null, a === null ? '—' : signed(a - b))); }))))))
   ]);
   makeChart('anYoy', { type: 'line', data: { labels: MESI, datasets: [
-    lineDs(String(yA), cA.map((x, i) => i <= mFine ? x : null), css('--s1'), { pointRadius: 2 }),
-    lineDs(String(yB), cB, css('--cmpB'), { borderDash: [5, 4] })] }, options: optsIndex() });
+    lineDs(String(yA), cA.map((x, i) => i <= mFine ? x : null), css('--verde'), { pointRadius: 2 }),
+    lineDs(String(yB), cB, css('--muto'), { borderDash: [5, 4] })] }, options: optsIndex() });
 }
 
 /* 7 ─ Stagionalità ────────────────────────────────────────────────── */
@@ -3792,6 +3792,8 @@ function anStagionalita() {
   const totA = corr.reduce((t, x) => t + (x || 0), 0), nA = corr.filter(x => x !== null).length || 1;
   const nomeMedia = media_.length ? media_.slice().sort().join(', ') : 'nessun anno';
   fill($('anBody'), [
+    media_.length ? null : el('section', { class: 'tessera inv-avviso', style: 'margin-bottom:12px' }, el('span', { class: 'distintivo distintivo--grande distintivo--giallo' }, '!'),
+      el('div', null, 'Nessun anno nella media: scegli almeno un anno in "Media di". La stagionalità diventa utile da quando hai un anno intero di dati.')),
     el('div', { class: 'kpis' },
       kpi('Mese più ' + (usc ? 'caro' : 'ricco'), max ? MESI_LUNGHI[max[1]] : '—', max ? 'in media ' + eur0(max[0]) : ''),
       kpi('Mese più ' + (usc ? 'leggero' : 'povero'), min ? MESI_LUNGHI[min[1]] : '—', min ? 'in media ' + eur0(min[0]) : ''),
@@ -3800,11 +3802,11 @@ function anStagionalita() {
     el('div', { class: 'an-grid' },
       card('', el('p', { class: 'ct' }, (usc ? 'Uscite' : 'Entrate') + ' medie per mese dell\'anno'),
         el('p', { class: 'cs' }, 'Media degli anni ' + nomeMedia + ', con il ' + yC + ' sovrapposto · solo mesi completi · ' + notaEscluse()),
-        legenda([{ t: 'Media ' + nomeMedia, col: usc ? 'var(--s2)' : 'var(--in)', bar: 1 }, { t: String(yC), col: 'var(--s1)' }]), chartBox('anStag')))
+        legenda([{ t: 'Media ' + nomeMedia, col: usc ? 'var(--s2)' : 'var(--in)', bar: 1 }, { t: String(yC), col: 'var(--testo)' }]), chartBox('anStag')))
   ]);
   makeChart('anStag', { type: 'bar', data: { labels: MESI, datasets: [
     Object.assign({ label: 'Media', data: media, backgroundColor: usc ? css('--s2') : css('--in'), order: 2 }, barOpts),
-    lineDs(String(yC), corr, css('--s1'), { order: 1, pointRadius: 3 })] }, options: optsIndex({ beginAtZero: true }) });
+    lineDs(String(yC), corr, css('--testo'), { order: 1, pointRadius: 3 })] }, options: optsIndex({ beginAtZero: true }) });
 }
 
 /* 8 ─ Tasso di risparmio ──────────────────────────────────────────── */
@@ -3829,11 +3831,11 @@ function anTasso() {
       kpi('Mese peggiore', worst ? fmtP(worst[0]) : '—', worst ? MESI_LUNGHI[worst[1] % 12] + ' ' + Math.floor(worst[1] / 12) : '')),
     el('div', { class: 'an-grid' },
       card('', el('p', { class: 'ct' }, 'Tasso di risparmio'), el('p', { class: 'cs' }, '(Entrate − uscite) / entrate · ' + nomePeriodo(per) + ' · la linea è calcolata sempre sui 12 mesi precedenti · ' + notaEscluse()),
-        legenda([{ t: 'Mese (verde se risparmi, arancione se no)', col: 'var(--in)', bar: 1 }, { t: 'Ultimi 12 mesi', col: 'var(--s1)' }]), chartBox('anTasso')))
+        legenda([{ t: 'Mese (verde se risparmi, arancione se no)', col: 'var(--in)', bar: 1 }, { t: 'Media 12 mesi', col: 'var(--giallo)' }]), chartBox('anTasso')))
   ]);
   makeChart('anTasso', { type: 'bar', data: { labels: mesi.map(k => anno ? MESI[k % 12] : etichettaMese(k)), datasets: [
     Object.assign({ label: 'Mese', data: mensile, backgroundColor: mensile.map(v => v !== null && v < 0 ? css('--s2') : css('--in')), order: 2 }, barOpts),
-    lineDs('Ultimi 12 mesi', m12, css('--s1'), { order: 1 })] },
+    lineDs('Media 12 mesi', m12, css('--giallo'), { order: 1 })] },
     options: { interaction: { mode: 'index', intersect: false }, scales: { x: xCat(), y: { grid: { color: css('--grid'), drawTicks: false }, border: { display: false },
       ticks: { padding: 8, maxTicksLimit: 6, callback: v => v + '%' } } },
       plugins: { tooltip: { callbacks: { label: c => ' ' + c.dataset.label + ': ' + fmtP(c.parsed.y) } } } } });
@@ -4163,7 +4165,7 @@ function renderRend() {
     el('div', { class: 'an-grid two' },
       card('span2', el('p', { class: 'ct' }, 'Valore del portafoglio e versato'),
         el('p', { class: 'cs' }, 'A fine mese con i prezzi storicizzati (ST03), oggi con i prezzi live · la linea gialla è quanto varrebbero gli stessi versamenti se fossero andati tutti su MSCI World'),
-        legenda([{ t: 'Valore', col: 'var(--s1)' }, { t: 'Versato', col: 'var(--muted)', dash: 1 }, { t: 'Tutto su MSCI World', col: 'var(--cmpB)', dash: 1 }]), chartBox('rendVal', true)),
+        legenda([{ t: 'Valore', col: 'var(--teal)' }, { t: 'Versato', col: 'var(--muted)', dash: 1 }, { t: 'Tutto su MSCI World', col: 'var(--cmpB)', dash: 1 }]), chartBox('rendVal', true)),
       C.conLiq ? card('span2', el('p', { class: 'ct' }, 'Patrimonio netto'),
         el('p', { class: 'cs' }, 'Liquidità reale dei conti (saldo iniziale + tutti i movimenti, come in Analisi › Saldo dei conti) più il valore degli investimenti'),
         legenda([{ t: 'Patrimonio netto', col: 'var(--s3)' }, { t: 'Liquidità', col: 'var(--cmpB)' }, { t: 'Investimenti', col: 'var(--s1)' }]), chartBox('rendPat'),
@@ -4187,8 +4189,9 @@ function renderRend() {
       card('', el('p', { class: 'ct' }, 'Per area geografica'), barList(gruppi('area'), C.valore)),
       card('span2', el('p', { class: 'ct' }, 'Per settore'), barList(gruppi('settore'), C.valore)))
   ]);
+  { const d = $('rendBody').querySelector('.an-desc'); if (d) $('rendBody').appendChild(d); } // la spiegazione in fondo, come negli strumenti di Analisi
   makeChart('rendVal', { type: 'line', data: { labels, datasets: [
-    lineDs('Valore', vis.map(x => r2(x.valore)), css('--s1'), { fill: false }),
+    lineDs('Valore', vis.map(x => r2(x.valore)), css('--teal'), { fill: false }),
     lineDs('Versato', vis.map(x => r2(x.versato)), css('--muted'), { borderDash: [5, 4], stepped: true, tension: 0 }),
     lineDs('Tutto su MSCI World', vis.map(x => r2(x.bench)), css('--cmpB'), { borderDash: [3, 3] })] }, options: optsIndex() });
   if (C.conLiq) makeChart('rendPat', { type: 'line', data: { labels, datasets: [
