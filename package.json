@@ -1,0 +1,13 @@
+{
+  "name": "finanze",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Finanze come app per telefono e computer (Tauri)",
+  "scripts": {
+    "web": "node scripts/copia-web.mjs",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

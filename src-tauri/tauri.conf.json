@@ -1,0 +1,38 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "Finanze",
+  "version": "1.0.0",
+  "identifier": "io.github.clmb01.finanze",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeDevCommand": "npm run web",
+    "beforeBuildCommand": "npm run web"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Finanze",
+        "width": 430,
+        "height": 860,
+        "minWidth": 360,
+        "minHeight": 600,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'sha256-0W3AKH5Q6UnhruxMA1pc9FbbbfUgDdDNSgOPZqc4LVw='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

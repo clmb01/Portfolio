@@ -3361,7 +3361,8 @@ mqDark.addEventListener('change', () => { if (store.get('theme', 'auto') === 'au
 applyTheme(store.get('theme', 'auto'), false);
 setDate(0);
 setSign(-1, false);
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+// 09/12/2026: nell'app Tauri i file sono già sul dispositivo, il service worker non serve
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.__TAURI_INTERNALS__) {
   // updateViaCache 'none': il service worker stesso viene sempre ricontrollato sul server
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
   // quando arriva una versione nuova dell'app, ricarica una volta per usarla subito

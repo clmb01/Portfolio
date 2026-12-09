@@ -18,3 +18,15 @@ Il servizio dati (Apps Script) è nella cartella `apps-script/` del pacchetto or
 nell'editor Apps Script del foglio, non qui.
 
 Sito Attivo
+
+## App per telefono e computer (Tauri)
+Dal 09/12/2026 la stessa interfaccia gira anche come app nativa con [Tauri 2](https://v2.tauri.app):
+la finestra mostra i file del sito, copiati in `dist/` da `scripts/copia-web.mjs`. Il codice Rust è in `src-tauri/`.
+
+Serve una volta: [Rust](https://rustup.rs), Node.js e le [dipendenze di sistema](https://v2.tauri.app/start/prerequisites/).
+- `npm install` – installa la riga di comando di Tauri
+- `npm run tauri dev` – apre l'app sul computer
+- `npm run tauri build` – crea l'installatore (Windows, macOS o Linux, a seconda del computer)
+- `npm run tauri android init` e poi `npm run tauri android build` – crea l'APK (serve Android Studio)
+
+Il sito su GitHub Pages resta com'era: l'app usa gli stessi file e non li cambia.
