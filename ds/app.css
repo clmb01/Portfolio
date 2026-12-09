@@ -49,3 +49,36 @@ body.in-home .top{display:none}
 #v-home .pagina,#v-analisi .pagina{padding-top:max(18px,env(safe-area-inset-top))}
 #v-analisi .pagina{padding-top:4px}
 .home-vuota{font-size:13px;font-weight:600;color:var(--muto)}
+/* Uscita/Entrata del modulo completo: il bordo 3D segue il colore del tasto (prima restava verde anche su Uscita) */
+.seg.big button.on.out{background:var(--arancio);color:var(--arancio-inchiostro);box-shadow:0 3px 0 var(--arancio-scuro)}
+.seg.big button.on.in{background:var(--verde);color:var(--verde-inchiostro);box-shadow:0 3px 0 var(--verde-bordo)}
+
+/* Movimenti (09/12/2026) */
+#v-mov .pagina,#v-rapido .pagina{padding-top:max(18px,env(safe-area-inset-top))}
+.tasto-testo{height:40px;padding:0 12px;border:0;border-radius:12px;background:var(--tessera);box-shadow:0 3px 0 var(--bordo);display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--testo);cursor:pointer;font-family:inherit}
+.tasto-testo:active{transform:translateY(3px);box-shadow:0 0 0 var(--bordo)}
+.mov-corpo{display:flex;flex-direction:column;gap:14px}
+.tessera--attesa{background:var(--giallo-tenue);box-shadow:0 5px 0 color-mix(in srgb,var(--giallo) 35%,var(--bordo))}
+.mov-lista{overflow:hidden;padding:0}
+.scorri{position:relative;background:var(--rosso)}
+.scorri+.scorri{border-top:1px solid var(--traccia)}
+.scorri__fondo{position:absolute;inset:0 18px 0 auto;display:flex;align-items:center;font-size:13px;font-weight:900;color:#fff;visibility:hidden}
+.scorri--attivo .scorri__fondo{visibility:visible}
+.scorri .voce{background:var(--tessera);border-bottom:0;padding:10px 14px;touch-action:pan-y;cursor:pointer;user-select:none;-webkit-user-select:none;position:relative}
+.scorri .voce:focus-visible{outline:3px solid var(--blu);outline-offset:-3px}
+.voce__sotto .pillola{font-size:10.5px;padding:2px 6px}
+.mov-nota{text-align:center;font-size:12px;font-weight:700;color:var(--muto)}
+.mov-nota .collegamento{font-size:inherit}
+.avviso.hidden{display:none!important}
+body.senza-barra #nav{display:none}
+body.senza-barra{padding-bottom:0}
+
+/* Inserimento rapido */
+.pagina--rapido{min-height:100vh;min-height:100dvh;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+.pagina--rapido[data-tono="arancio"] .importo__cursore{background:var(--arancio)}
+.bottone:disabled{opacity:.45;cursor:default;transform:none}
+.rap-sugg,.rap-fine{display:flex;flex-direction:column;gap:12px}
+.rap-scelta{display:flex;align-items:center;gap:12px;border:0;text-align:left;font-family:inherit;color:var(--testo);cursor:pointer;width:100%}
+.rap-scelta .voce__testi{display:flex;flex-direction:column}
+.rap-scelta[aria-pressed="true"]{background:var(--verde-tenue);box-shadow:0 0 0 2px var(--verde) inset,0 5px 0 var(--bordo)}
+#rapDesc{height:54px;font-size:18px;font-weight:800;border:2px solid var(--verde);border-radius:14px}

@@ -305,15 +305,15 @@ async function refreshAll(manual) {
 }
 
 /* ======================= Navigazione ======================= */
-const TITLES = { home: 'Home', analisi: 'Analisi', mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
+const TITLES = { home: 'Home', analisi: 'Analisi', mov: 'Movimenti', rapido: 'Nuova operazione', mese: 'Il mese', ins: 'Nuova operazione', and: 'Andamento', cmp: 'Confronto periodi', imp: 'Importa movimenti', cat: 'Categorie', cc: 'Conti correnti', gc: 'Quadratura giroconti', sd: 'Salute dei dati', cerca: 'Ricerca', st1: 'Transazioni',
   'an-cf': 'Cash flow per conto', 'an-saldo': 'Saldo dei conti', 'an-fisse': 'Spese fisse e variabili', 'an-ric': 'Spese ricorrenti', 'an-cat': 'Andamento categoria',
   'an-yoy': 'Anno su anno', 'an-stag': 'Stagionalità', 'an-tasso': 'Tasso di risparmio', 'an-budget': 'Budget', 'an-proj': 'Proiezione del mese', 'an-730': 'Spese per il 730', st2: 'Prezzi e sync', st3: 'Rendimento', pat: 'Patrimonio' };
-document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.view));
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => b.dataset.view === 'rapido' ? nuovoRapido() : go(b.dataset.view));
 // 09/12/2026: a quale scheda della barra in basso appartiene ogni vista
 function schedaDi(v) {
   if (v === 'home' || v === 'mese') return 'home';
-  if (v === 'cerca' || v === 'imp') return 'cerca';
-  if (v === 'ins') return 'ins';
+  if (v === 'mov' || v === 'cerca' || v === 'imp') return 'mov';
+  if (v === 'ins' || v === 'rapido') return 'rapido';
   if (v === 'analisi' || v === 'and' || v === 'cmp' || v.indexOf('an-') === 0) return v === 'an-cf' || v === 'an-saldo' ? 'pat' : 'analisi';
   if (v === 'pat' || v === 'cc' || v.indexOf('st') === 0) return 'pat';
   return null;
@@ -323,10 +323,12 @@ function go(v) {
   const scheda = schedaDi(v);
   document.querySelectorAll('#nav button').forEach(b => { if (b.dataset.view === scheda) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.querySelectorAll('.drawer-item[data-view]').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  document.body.classList.toggle('in-home', v === 'home');
+  document.body.classList.toggle('in-home', v === 'home' || v === 'mov' || v === 'rapido'); // pagine con la propria intestazione
+  document.body.classList.toggle('senza-barra', v === 'rapido');
+  if (v !== 'mov' && S.elim) confermaEliminazione(); // uscendo da Movimenti l'eliminazione parte subito
   const n = nomeUtente(); if (n) $('btnMenu').textContent = n[0];
   const sezione = v.indexOf('an-') === 0 ? 'an' : v; // le analisi condividono una sola sezione
-  ['home', 'analisi', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
+  ['home', 'analisi', 'mov', 'rapido', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => $('v-' + k).classList.toggle('hidden', k !== sezione));
   $('title').textContent = TITLES[v];
   if (v === 'imp') renderImport();
   else if (v === 'cat') loadCategorie(false);
@@ -339,8 +341,10 @@ function go(v) {
   if (v === 'st3') loadRend(false);
   if (v === 'gc' || v === 'sd') setCtrlOpen(true);
   if (v === 'sd') loadSalute(false);
+  if (v === 'mov') apriMovimenti();
+  else if (v === 'rapido') renderRapido();
   if (v === 'cerca') { loadCerca(false); setTimeout(() => { const q = $('cerQ'); if (q && matchMedia('(min-width:900px)').matches) q.focus(); }, 50); }
-  else if (v !== 'ins') renderStatsViews();
+  else if (v !== 'ins' && v !== 'mov' && v !== 'rapido') renderStatsViews();
   window.scrollTo(0, 0);
 }
 
@@ -595,6 +599,7 @@ function datiCambiati() { // grafici e analisi si ricaricano alla prossima apert
 }
 const isoDa = r => r.iso || (/^(\d{2})\/(\d{2})\/(\d{4})$/.test(r.data) ? r.data.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1') : '');
 function startEdit(r) {
+  S.editDa = S.view === 'mov' ? 'mov' : null; // dopo il salvataggio si torna a Movimenti
   if (S.view !== 'ins') go('ins');
   S.edit = r.cid ? { cid: r.cid } : { row: r.row, id: r.id };
   const F = S.form;
@@ -629,7 +634,7 @@ function endEdit(reset) {
 $('editCancel').onclick = () => endEdit(true);
 async function salvaModifica(payload) {
   const F = S.form, ed = S.edit;
-  const fine = msg => { toast(msg); F.busy = false; endEdit(true); renderPending(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const fine = msg => { toast(msg); F.busy = false; endEdit(true); renderPending(); window.scrollTo({ top: 0, behavior: 'smooth' }); if (S.editDa) { go(S.editDa); S.editDa = null; } };
   if (ed.cid) { // operazione nuova non ancora inviata: cambio direttamente quella in coda
     const q = leggiCoda(), it = q.find(x => x.t === 'add' && x.cid === ed.cid);
     if (it) { it.data = payload; it.err = null; scriviCoda(q); }
@@ -698,6 +703,7 @@ function accoda(voce) {
 // messaggio quando un'azione finisce in coda: offline, oppure online ma dietro ad altre voci in attesa
 const msgCoda = (e, cosa) => e.message === 'in coda' ? cosa + ': parte subito dopo le altre in attesa' : 'Sei offline: ' + cosa.toLowerCase() + ' sul telefono, la invio appena torna la rete';
 function renderPending() {
+  aggiornaMovPresto();
   const q = leggiCoda(), p = $('pending');
   p.classList.toggle('hidden', !q.length);
   if (!q.length) return;
@@ -765,6 +771,7 @@ function conCoda(recent) {
 // Filtri delle ultime operazioni: di default Hype e 5 (non vengono ricordati, si riparte sempre da qui)
 S.recentF = { conto: null, n: 5 };
 function renderRecent() {
+  aggiornaMovPresto();
   const box = $('recent');
   if (!S.cfg) return;
   const F = S.recentF;
@@ -945,7 +952,7 @@ function renderHome() {
   const oggi = new Date(), kOra = mk(oggi.getFullYear(), oggi.getMonth() + 1), nome = nomeUtente();
   const giorno = oggi.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
   const avatar = el('button', { type: 'button', class: 'avatar', 'aria-label': 'Profilo e strumenti', onclick: () => openDrawer(true) }, (nome || 'F')[0]);
-  const cerca = el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Cerca', onclick: () => go('cerca') },
+  const cerca = el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Cerca', onclick: () => { go('mov'); setTimeout(() => { const q = $('movQ'); if (q) q.focus(); }, 50); } },
     svgIco('<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>'));
   const parti = [el('div', { class: 'intestazione' }, avatar,
     el('div', { class: 'intestazione__testi' }, el('div', { class: 'etichetta' }, giorno[0].toUpperCase() + giorno.slice(1)), el('div', { style: 'font-size:20px;font-weight:900' }, nome ? 'Ciao ' + nome : 'Le tue finanze')), cerca)];
@@ -1001,7 +1008,7 @@ function renderHome() {
       el('span', { class: 'icona-tessera icona-tessera--piccola' }, icoCategoria(r.cat, r.padre, r.desc)),
       el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, r.desc || r.cat), el('div', { class: 'voce__sotto' }, (r.attesa ? r.attesa + ' · ' : '') + r.data + ' · ' + r.cat + ' · ' + r.conto)),
       el('span', { class: 'voce__valore' + (r.importo > 0 ? ' t-verde' : '') }, (r.importo > 0 ? '+' : '') + eur(r.importo)))) : [el('div', { class: 'home-vuota' }, 'Nessuna operazione')],
-      linkDs('Movimenti', 'cerca')));
+      linkDs('Movimenti', 'mov')));
   }
   const last = store.get('lastSync', null), on = netOnline && navigator.onLine;
   parti.push(el('div', { class: 'stato-sync' }, el('span', { class: 'pallino', style: on ? '' : 'background:var(--muto)' }),
@@ -1050,6 +1057,374 @@ function preparaBarra() {
   const b = document.querySelector('#nav [data-view="' + schedaDi(S.view) + '"]'); if (b) b.setAttribute('aria-current', 'page');
 }
 preparaBarra();
+
+/* ======================= MOVIMENTI (09/12/2026, design scuro caldo) =======================
+   Ricerca veloce, coda offline, operazioni raggruppate per giorno. Tocca per modificare,
+   scorri a sinistra per eliminare: l'eliminazione parte dopo 5 secondi e si può annullare. */
+const lenteSvg = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+const indietroSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>';
+S.movF = { q: '', mese: false, tipo: 'tutte', conto: 'tutti', n: 60 };
+S.movNascoste = new Set(); // eliminate in attesa dei 5 secondi
+S.elim = null;
+const chiaveOp = r => r.cid ? 'c:' + r.cid : 'i:' + r.id;
+
+// tutte le operazioni conosciute: quelle di Analisi (se scaricate) più le ultime dall'avvio, poi la coda sopra
+function movBase() {
+  const rec = (S.cfg && S.cfg.recent) || [];
+  if (!S.an || !S.an.ops || !S.an.ops.some(o => o[6] !== undefined && o[6] !== null && o[6] !== '')) return rec;
+  const perId = {}; rec.forEach(r => { perId[String(r.id)] = r; });
+  const visti = new Set(), out = [];
+  sdOps().forEach(o => {
+    if (o.id === undefined || o.id === null || o.id === '') return; // copia locale di una appena salvata: c'è già tra le ultime
+    const k = String(o.id); visti.add(k);
+    out.push(perId[k] || { id: o.id, row: 0, iso: o.d, data: fmtD(o.d), conto: o.conto, importo: o.imp, cat: o.fig, padre: o.pad, desc: o.desc, extra: o.extra });
+  });
+  rec.forEach(r => { if (!visti.has(String(r.id))) out.push(r); });
+  return out.sort((a, b) => isoDa(b).localeCompare(isoDa(a)) || (Number(b.id) || 0) - (Number(a.id) || 0));
+}
+function movLista() {
+  const F = S.movF, parole = norm(F.q).split(' ').filter(Boolean), oggi = iso(new Date());
+  return conCoda(movBase()).filter(r => {
+    if (S.movNascoste.has(chiaveOp(r))) return false;
+    const d = isoDa(r);
+    if (F.mese && d.slice(0, 7) !== oggi.slice(0, 7)) return false;
+    if (F.tipo === 'uscite' && r.importo >= 0) return false;
+    if (F.tipo === 'entrate' && r.importo <= 0) return false;
+    if (F.conto !== 'tutti' && r.conto !== F.conto) return false;
+    if (parole.length) { const t = norm([r.desc, r.extra, r.cat, r.padre, r.conto].join(' ')); if (!parole.every(w => t.indexOf(w) >= 0)) return false; }
+    return true;
+  });
+}
+let movTimer = null;
+function aggiornaMovPresto() { if (S.view !== 'mov') return; clearTimeout(movTimer); movTimer = setTimeout(renderMovimenti, 0); }
+function apriMovimenti() {
+  renderMovimenti();
+  if (!S.an || Date.now() - (S.an.ts || 0) > 3 * 60e3) caricaOperazioni(false).then(() => { if (S.view === 'mov') renderMovimenti(); }).catch(() => { /* restano le ultime dall'avvio */ });
+}
+function giornoLeggibile(d) {
+  const o = new Date(), ie = new Date(); ie.setDate(ie.getDate() - 1);
+  const [y, m, g] = d.split('-').map(Number), lungo = g + ' ' + MESI_LUNGHI[m - 1].toLowerCase() + (y !== o.getFullYear() ? ' ' + y : '');
+  return d === iso(o) ? 'Oggi' : d === iso(ie) ? 'Ieri · ' + lungo : lungo;
+}
+const conSegno = v => (v > 0 ? '+' : '') + eur(v);
+
+function renderMovimenti() {
+  const box = $('mov'); if (!box || !S.cfg) return;
+  const F = S.movF;
+  if (!$('movQ')) { // intestazione e ricerca create una volta sola: la casella non perde il fuoco mentre scrivi
+    const q = el('input', { id: 'movQ', type: 'search', placeholder: 'Cerca: amazon, pizza, bolletta…', 'aria-label': 'Cerca tra i movimenti', autocomplete: 'off', value: F.q });
+    q.oninput = () => { clearTimeout(movTimer); movTimer = setTimeout(() => { F.q = q.value; F.n = 60; renderMovimenti(); }, 150); };
+    const importa = el('button', { type: 'button', class: 'tasto-testo', onclick: () => go('imp') }, window.Icone ? svgIco(Icone.strumento('imp', 18)) : null, 'Importa');
+    fill(box, [el('div', { class: 'intestazione' }, el('div', { class: 'intestazione__testi' }, el('h1', null, 'Movimenti')), importa),
+      el('label', { class: 'cerca' }, svgIco(lenteSvg), q), el('div', { id: 'movFiltri', class: 'fila fila--scorre' }), el('div', { id: 'movCorpo', class: 'mov-corpo' })]);
+  }
+  const chip = (testo, on, azione, extra) => el('button', { type: 'button', class: 'chip chip--piccola chip--blu', 'aria-pressed': on ? 'true' : 'false', onclick: azione }, testo, extra || null);
+  const conti = S.cfg.conti || [];
+  fill($('movFiltri'), [
+    chip('Filtri', false, () => { S.cerUi.q = F.q; const c = $('cerQ'); if (c) c.value = F.q; go('cerca'); }),
+    chip('Questo mese', F.mese, () => { F.mese = !F.mese; renderMovimenti(); }),
+    chip(F.conto === 'tutti' ? 'Tutti i conti' : F.conto, F.conto !== 'tutti', () => { // ogni tocco passa al conto successivo
+      const i = conti.indexOf(F.conto); F.conto = i + 1 < conti.length ? conti[i + 1] : 'tutti'; renderMovimenti(); }),
+    chip('Solo uscite', F.tipo === 'uscite', () => { F.tipo = F.tipo === 'uscite' ? 'tutte' : 'uscite'; renderMovimenti(); }),
+    chip('Solo entrate', F.tipo === 'entrate', () => { F.tipo = F.tipo === 'entrate' ? 'tutte' : 'entrate'; renderMovimenti(); })]);
+
+  const parti = [], q = leggiCoda();
+  if (q.length) { // coda offline
+    const n = t => q.filter(x => x.t === t).length, cosa = [];
+    if (n('add')) cosa.push(n('add') + (n('add') === 1 ? ' nuova' : ' nuove'));
+    if (n('update')) cosa.push(n('update') + (n('update') === 1 ? ' modifica' : ' modifiche'));
+    if (n('delete')) cosa.push(n('delete') + (n('delete') === 1 ? ' eliminazione' : ' eliminazioni'));
+    const err = q[0].err;
+    parti.push(el('section', { class: 'tessera tessera--attesa' }, el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:12px' },
+      el('span', { class: 'distintivo distintivo--giallo' }, String(q.length)),
+      el('div', { style: 'flex:1;min-width:0' }, el('div', { class: 'riga-link__titolo' }, q.length === 1 ? '1 in attesa di invio' : q.length + ' in attesa di invio'),
+        el('div', { class: 'sotto' }, err ? 'Invio bloccato: ' + err : cosa.join(', ') + ' · partono quando torna la rete')),
+      err ? el('button', { type: 'button', class: 'bottone-piccolo bottone-piccolo--rosso', onclick: scartaPrima }, 'Scarta')
+        : el('button', { type: 'button', class: 'bottone-piccolo', onclick: flushQueue }, 'Invia ora'))));
+  }
+  const lista = movLista();
+  const filtri = F.q || F.mese || F.tipo !== 'tutte' || F.conto !== 'tutti';
+  // senza filtri i totali sono quelli del mese in corso
+  const kOra = iso(new Date()).slice(0, 7), perTot = filtri ? lista : lista.filter(r => isoDa(r).slice(0, 7) === kOra);
+  const ent = perTot.filter(r => r.importo > 0), usc = perTot.filter(r => r.importo < 0);
+  const somma = a => a.reduce((t, r) => t + r.importo, 0), quante = a => a.length === 1 ? '1 operazione' : a.length + ' operazioni';
+  const dove = filtri ? '' : ' a ' + MESI_LUNGHI[new Date().getMonth()].toLowerCase();
+  const kpiDs = (et, v, nota, cl) => el('div', { class: 'tessera kpi' },
+    el('div', { class: 'kpi__testa' }, window.Icone ? svgIco(Icone.perEtichetta(et, 20)) : null, el('span', { class: 'etichetta' }, et)),
+    el('div', { class: 'cifra ' + cl }, v), el('div', { class: 'kpi__nota' }, nota));
+  parti.push(el('div', { class: 'griglia' }, kpiDs('Entrate', conSegno(somma(ent)), quante(ent) + dove, 't-verde'), kpiDs('Uscite', conSegno(somma(usc)), quante(usc) + dove, '')));
+
+  if (!lista.length) parti.push(el('div', { class: 'tessera home-vuota' }, filtri ? 'Nessun movimento trovato: prova a togliere qualche filtro.' : 'Nessun movimento'));
+  const giorni = [];
+  lista.slice(0, F.n).forEach(r => { const d = isoDa(r), g = giorni[giorni.length - 1]; if (g && g.d === d) g.v.push(r); else giorni.push({ d, v: [r] }); });
+  giorni.forEach(g => {
+    parti.push(el('div', { class: 'gruppo' }, el('span', null, giornoLeggibile(g.d)), el('span', null, conSegno(somma(g.v)))));
+    parti.push(el('div', { class: 'tessera tessera--stretta mov-lista' }, g.v.map(rigaMovimento)));
+  });
+  if (lista.length > F.n) parti.push(el('button', { type: 'button', class: 'bottone bottone--fantasma', onclick: () => { F.n += 100; renderMovimenti(); } }, 'Mostra altri ' + Math.min(100, lista.length - F.n)));
+  if (lista.length) parti.push(el('div', { class: 'mov-nota' }, 'Tocca un movimento per aprirlo · scorri a sinistra per eliminarlo (puoi annullare)'));
+  if (!S.an) parti.push(el('div', { class: 'mov-nota' }, 'Sto scaricando lo storico: per ora vedi le ultime operazioni.'));
+  fill($('movCorpo'), parti);
+}
+
+function rigaMovimento(r) {
+  const voce = el('div', { class: 'voce', tabindex: '0', role: 'button', 'aria-label': (r.desc || r.cat) + ', ' + eur(r.importo) + '. Invio per modificare, Canc per eliminare' },
+    el('span', { class: 'icona-tessera icona-tessera--piccola' }, icoCategoria(r.cat, r.padre, r.desc)),
+    el('div', { class: 'voce__testi' }, el('div', { class: 'voce__titolo' }, r.desc || r.cat || '(senza descrizione)'),
+      el('div', { class: 'voce__sotto' }, [r.cat, r.conto].filter(Boolean).join(' · '), r.attesa ? [' · ', el('span', { class: 'pillola pillola--giallo' }, 'in attesa')] : null)),
+    el('span', { class: 'voce__valore' + (r.importo > 0 ? ' t-verde' : '') }, conSegno(r.importo)));
+  voce.onclick = () => { if (!voce._scorsa) startEdit(r); };
+  voce.onkeydown = e => { if (e.key === 'Enter') startEdit(r); else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); eliminaConAnnulla(r); } };
+  scorriPerEliminare(voce, r);
+  return el('div', { class: 'scorri' }, el('span', { class: 'scorri__fondo', 'aria-hidden': 'true' }, 'Elimina'), voce);
+}
+
+// trascinamento orizzontale con il dito (o il mouse): oltre un terzo della riga l'operazione viene eliminata
+function scorriPerEliminare(voce, r) {
+  let x0 = null, y0 = 0, dx = 0, attivo = false;
+  voce.addEventListener('pointerdown', e => { if (e.button) return; x0 = e.clientX; y0 = e.clientY; dx = 0; attivo = false; });
+  voce.addEventListener('pointermove', e => {
+    if (x0 === null) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (!attivo) {
+      if (Math.abs(my) > 12) { x0 = null; return; } // sta scorrendo la pagina
+      if (mx > -12) return;
+      attivo = true; voce.setPointerCapture(e.pointerId); voce.parentNode.classList.add('scorri--attivo');
+    }
+    dx = Math.min(0, mx); voce.style.transform = 'translateX(' + dx + 'px)';
+  });
+  const fine = () => {
+    if (x0 === null) return; x0 = null;
+    if (!attivo) return;
+    voce._scorsa = true; setTimeout(() => { voce._scorsa = false; }, 250);
+    voce.style.transition = 'transform .18s ease-out';
+    if (dx < -Math.min(120, voce.offsetWidth * 0.33)) { voce.style.transform = 'translateX(-105%)'; setTimeout(() => eliminaConAnnulla(r), 170); }
+    else { voce.style.transform = ''; setTimeout(() => { voce.style.transition = ''; voce.parentNode.classList.remove('scorri--attivo'); }, 200); }
+  };
+  voce.addEventListener('pointerup', fine);
+  voce.addEventListener('pointercancel', fine);
+}
+
+/* ---- Annulla invece della doppia conferma (09/12/2026) ---- */
+function mostraAvviso(testo, azione, alClic) {
+  $('avvisoTesto').textContent = testo;
+  $('avvisoAzione').textContent = azione;
+  $('avvisoAzione').onclick = alClic;
+  $('avviso').classList.remove('hidden');
+}
+const nascondiAvviso = () => $('avviso').classList.add('hidden');
+function eliminaConAnnulla(r) {
+  if (S.elim) confermaEliminazione(); // una alla volta: la precedente parte subito
+  S.movNascoste.add(chiaveOp(r));
+  S.elim = { r, timer: setTimeout(confermaEliminazione, 5000) };
+  mostraAvviso((r.desc || r.cat) + ' ' + eur(r.importo) + ' eliminata', 'Annulla', annullaEliminazione);
+  renderMovimenti();
+}
+function annullaEliminazione() {
+  const e = S.elim; if (!e) return;
+  clearTimeout(e.timer); S.elim = null;
+  S.movNascoste.delete(chiaveOp(e.r));
+  nascondiAvviso(); renderMovimenti();
+}
+function confermaEliminazione() {
+  const e = S.elim; if (!e) return;
+  clearTimeout(e.timer); S.elim = null; nascondiAvviso();
+  eliminaOperazione(e.r).finally(() => { S.movNascoste.delete(chiaveOp(e.r)); aggiornaMovPresto(); if (S.view === 'home') renderHome(); });
+}
+// chiudendo o nascondendo l'app l'eliminazione non va persa
+window.addEventListener('pagehide', confermaEliminazione);
+document.addEventListener('visibilitychange', () => { if (document.hidden) confermaEliminazione(); });
+
+async function eliminaOperazione(r) {
+  const staModificando = S.edit && (r.cid ? S.edit.cid === r.cid : String(S.edit.id) === String(r.id));
+  if (r.cid) { // non ancora inviata: basta toglierla dalla coda
+    scriviCoda(leggiCoda().filter(x => x.cid !== r.cid));
+    if (staModificando) endEdit(true);
+    renderPending(); renderRecent(); return;
+  }
+  try {
+    if (codaAttiva()) throw new NetError('in coda');
+    const res = await api('delete', { row: r.row || 0, id: r.id });
+    if (res.recent) { S.cfg.recent = res.recent; store.set('init', S.cfg); }
+    if (S.an) { S.an.ops = S.an.ops.filter(x => String(x[6]) !== String(r.id)); store.set('an', S.an); anCache.ops = null; }
+    if (staModificando) endEdit(true);
+    renderRecent(); datiCambiati();
+  } catch (e) {
+    if (e instanceof NetError) {
+      if (staModificando) endEdit(true);
+      accoda({ t: 'delete', id: r.id, row: r.row || 0 });
+      toast(msgCoda(e, 'Eliminazione di #' + r.id + ' salvata'));
+    } else { toast('Errore: ' + e.message + ' (l\'operazione non è stata eliminata)', true); renderRecent(); }
+  }
+}
+
+/* ======================= INSERIMENTO RAPIDO (09/12/2026) =======================
+   Il + apre il tastierino: passo 1 importo, data e conto; passo 2 descrizione con i suggerimenti
+   (descrizioni già usate e categoria suggerita). Il salvataggio passa dal modulo completo, così
+   coda offline, avviso budget e suggerimenti funzionano come prima. "Tutti i campi" apre il modulo. */
+S.rap = null;
+function nuovoRapido() {
+  S.rap = { passo: 1, sign: -1, cifre: '', giorno: 0, conto: S.form.conto || (S.cfg && S.cfg.conti[0]) || '', desc: '', cat: null, catAuto: false, scelta: null,
+    da: S.view === 'rapido' || S.view === 'ins' ? 'home' : S.view };
+  go('rapido');
+}
+const rapImporto = () => parseAmount(S.rap.cifre) || 0;
+function rapCifre() { // "1234,5" → "1.234,5"
+  const c = S.rap.cifre || '0', [i, d] = c.split(',');
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (d !== undefined ? ',' + d : '');
+}
+function rapTasto(k) {
+  const R = S.rap; let c = R.cifre;
+  if (k === '⌫') c = c.slice(0, -1);
+  else if (k === ',') { if (c.indexOf(',') < 0) c = (c || '0') + ','; }
+  else if (/^\d$/.test(k)) {
+    if (/,\d\d$/.test(c) || (c.indexOf(',') < 0 && c.length >= 7)) return;
+    c = (c === '0' ? '' : c) + k;
+  } else return;
+  R.cifre = c; renderRapido();
+}
+document.addEventListener('keydown', e => { // tastiera fisica sul passo 1
+  if (S.view !== 'rapido' || !S.rap || S.rap.passo !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^\d$/.test(e.key)) rapTasto(e.key);
+  else if (e.key === ',' || e.key === '.') rapTasto(',');
+  else if (e.key === 'Backspace') rapTasto('⌫');
+  else if (e.key === 'Enter' && rapImporto() > 0) { S.rap.passo = 2; renderRapido(); }
+  else return;
+  e.preventDefault();
+});
+const rapGiorno = () => { const d = new Date(); d.setDate(d.getDate() + S.rap.giorno); return iso(d); };
+const rapTitolo = () => S.rap.sign < 0 ? 'Nuova uscita' : 'Nuova entrata';
+const rapTesta = (passo, indietro) => el('div', { class: 'intestazione' },
+  el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Indietro', onclick: indietro }, svgIco(indietroSvg)),
+  el('div', { class: 'intestazione__testi' }, el('div', { class: 'etichetta' }, 'Passo ' + passo + ' di 2'), el('h1', null, rapTitolo())));
+
+function renderRapido() {
+  const box = $('rapido'); if (!box) return;
+  if (!S.rap) { nuovoRapido(); return; }
+  const R = S.rap, col = R.sign < 0 ? 'arancio' : 'verde';
+  box.dataset.tono = col;
+  if (R.passo === 2) { renderRapido2(); return; }
+  const chip = (t, on, az) => el('button', { type: 'button', class: 'chip chip--piccola' + (col === 'arancio' ? ' chip--arancio' : ''), 'aria-pressed': on ? 'true' : 'false', onclick: az }, t);
+  const conti = (S.cfg && S.cfg.conti) || [];
+  const seg = (t, s) => el('button', { type: 'button', 'aria-pressed': R.sign === s ? 'true' : 'false', onclick: () => { R.sign = s; renderRapido(); } }, t);
+  fill(box, [
+    rapTesta(1, () => go(R.da || 'home')),
+    el('div', { class: 'segmenti' + (col === 'arancio' ? ' segmenti--arancio' : '') }, seg('Uscita', -1), seg('Entrata', 1)),
+    el('div', { class: 'importo', 'aria-live': 'polite' }, el('span', { class: 'importo__valuta' }, '€'),
+      el('span', { class: 'importo__cifra' + (R.cifre ? '' : ' t-muto') }, rapCifre()), el('span', { class: 'importo__cursore' })),
+    el('div', { class: 'fila', style: 'justify-content:center' },
+      chip('Oggi', R.giorno === 0, () => { R.giorno = 0; renderRapido(); }),
+      chip('Ieri', R.giorno === -1, () => { R.giorno = -1; renderRapido(); }),
+      conti.length ? chip(R.conto || 'Conto', true, () => { const i = conti.indexOf(R.conto); R.conto = conti[(i + 1) % conti.length]; renderRapido(); }) : null),
+    el('div', { class: 'riempi' }),
+    el('div', { class: 'tastierino' }, [...'123456789', ',', '0', '⌫'].map(k => el('button', { type: 'button', class: 'tasto', 'aria-label': k === '⌫' ? 'Cancella' : k === ',' ? 'Virgola' : k, onclick: () => rapTasto(k) }, k))),
+    el('button', { type: 'button', class: 'bottone', disabled: rapImporto() > 0 ? null : '', onclick: () => { R.passo = 2; renderRapido(); } }, 'Avanti')]);
+}
+
+// suggerimenti: descrizioni già usate che contengono il testo, poi le categorie suggerite dalle parole
+function rapSuggerimenti() {
+  const R = S.rap, t = norm(R.desc);
+  if (!S.cfg) return [];
+  const usate = (S.cfg.suggestions || []).filter(x => x.d && padreOf[x.g] && (!t || norm(x.d).indexOf(t) >= 0) && (!x.s || x.s === R.sign))
+    .sort((a, b) => (norm(b.d).indexOf(t) === 0) - (norm(a.d).indexOf(t) === 0) || (b.n || 0) - (a.n || 0)).slice(0, 3)
+    .map(x => ({ d: x.d, g: x.g, c: x.c, sotto: padreOf[x.g] + ' › ' + x.g + (x.n > 1 ? ' · usata ' + x.n + ' volte' : '') }));
+  if (!t) return usate;
+  const gia = new Set(usate.map(x => x.g));
+  const cat = categorieSuggerite(R.desc).filter(x => !gia.has(x.g)).map(x => ({ g: x.g, sotto: padreOf[x.g] + ' › ' + x.g + ' · categoria suggerita', soloCat: true, punti: x.punti, quota: x.quota }));
+  return usate.concat(cat).slice(0, 4);
+}
+function renderRapido2() {
+  const R = S.rap, box = $('rapido');
+  const pill = (R.giorno === 0 ? 'oggi' : 'ieri') + ' · ' + R.conto;
+  const inp = el('input', { id: 'rapDesc', class: 'input', value: R.desc, autocomplete: 'off', placeholder: R.sign < 0 ? 'Es. Caffè e brioche' : 'Es. Rimborso cena', 'aria-label': 'Descrizione' });
+  inp.oninput = () => {
+    R.desc = inp.value;
+    if (R.catAuto) { R.cat = null; R.scelta = null; R.catAuto = false; } // la scelta automatica si rifà a ogni lettera
+    else if (R.scelta && R.scelta.d && norm(R.scelta.d) !== norm(R.desc)) { R.scelta = null; R.cat = null; R.catManuale = false; }
+    renderRapidoSugg();
+  };
+  inp.onkeydown = e => { if (e.key === 'Enter' && rapDescrizione() && R.cat) salvaRapido(); };
+  fill(box, [
+    rapTesta(2, () => { R.passo = 1; renderRapido(); }),
+    el('section', { class: 'tessera' }, el('div', { class: 'tessera__testa', style: 'align-items:center' },
+      el('span', { class: 'cifra', style: 'font-size:30px' }, eur(rapImporto())), el('span', { class: 'pillola' }, pill))),
+    el('label', { class: 'campo' }, el('span', { class: 'etichetta' }, R.sign < 0 ? 'Cosa hai pagato?' : 'Da dove arriva?'), inp),
+    el('div', { id: 'rapSugg', class: 'rap-sugg' }),
+    el('div', { id: 'rapFine', class: 'rap-fine' })]);
+  renderRapidoSugg();
+  setTimeout(() => { if (document.activeElement !== inp) inp.focus(); }, 30);
+}
+function renderRapidoSugg() {
+  const R = S.rap, lista = rapSuggerimenti();
+  // la prima categoria suggerita, se sicura, è già scelta (come nel modulo completo)
+  if (!R.cat && !R.catManuale && R.desc.trim()) {
+    const top = lista.find(x => x.soloCat);
+    // descrizione già usata che inizia con quello che hai scritto: la propongo già scelta
+    const usata = lista.find(x => x.d && norm(x.d).indexOf(norm(R.desc)) === 0 && norm(R.desc).length >= 3);
+    if (usata) { R.cat = usata.g; R.scelta = usata; R.catAuto = true; }
+    else if (top && (top.punti >= 40 || (top.quota >= 0.6 && top.punti >= 3))) { R.cat = top.g; R.catAuto = true; }
+  }
+  const scegli = x => {
+    R.cat = x.g; R.catManuale = true; R.catAuto = false;
+    if (x.d) { R.desc = x.d; R.scelta = x; $('rapDesc').value = x.d; if (x.c && S.cfg.conti.indexOf(x.c) >= 0) R.conto = x.c; }
+    renderRapido2();
+  };
+  const scheda = x => {
+    const on = x.g === R.cat && (x.d ? !!(R.scelta && R.scelta.d === x.d) : !(R.scelta && R.scelta.d));
+    return el('button', { type: 'button', class: 'tessera rap-scelta', 'aria-pressed': on ? 'true' : 'false', onclick: () => scegli(x) },
+      el('span', { class: 'icona-tessera' }, icoCategoria(x.g, padreOf[x.g], x.d)),
+      el('span', { class: 'voce__testi' }, el('span', { class: 'voce__titolo' }, x.d || x.g), el('span', { class: 'voce__sotto' }, x.sotto)),
+      on ? el('span', { class: 'distintivo distintivo--verde' }, '✓') : null);
+  };
+  const parti = lista.map(scheda);
+  // categoria scelta a mano o non tra i suggerimenti: chip delle frequenti
+  const freq = ((S.cfg && S.cfg.frequenti) || []).filter(f => padreOf[f]);
+  if (R.cat && !lista.some(x => x.g === R.cat) && freq.indexOf(R.cat) < 0) freq.unshift(R.cat);
+  parti.push(el('div', { class: 'etichetta', style: 'margin-top:4px' }, 'Categoria'),
+    el('div', { class: 'fila' }, freq.slice(0, 8).map(f => el('button', { type: 'button', class: 'chip chip--piccola', 'aria-pressed': f === R.cat ? 'true' : 'false', onclick: () => { R.cat = f; R.catManuale = true; renderRapidoSugg(); } }, f))));
+  fill($('rapSugg'), parti);
+
+  // budget della categoria e salvataggio
+  const fine = [], imp = rapImporto(), padre = R.cat ? padreOf[R.cat] : null;
+  const tetto = padre && S.an && S.an.imp && (S.an.imp.budget || {})[padre];
+  if (R.sign < 0 && tetto > 0) {
+    const k = rapGiorno().slice(0, 7), prima = anOps().filter(o => o.d.slice(0, 7) === k && o.pad === padre && o.imp < 0 && spesa(o)).reduce((t, o) => t - o.imp, 0);
+    const dopo = prima + imp, pct = dopo / tetto * 100;
+    fine.push(el('section', { class: 'tessera' }, el('div', { class: 'fila', style: 'flex-wrap:nowrap;gap:12px' }, icoCategoria(padre),
+      el('div', { style: 'flex:1' }, el('div', { style: 'font-size:13px;font-weight:800' }, 'Budget ' + padre + ': ' + eur(prima) + ' → ' + eur(dopo) + ' di ' + eur0(tetto)),
+        el('div', { class: 'barra barra--' + (pct > 100 ? 'rosso' : pct >= 80 ? 'giallo' : 'verde'), style: 'margin-top:6px' }, el('span', { style: 'width:' + Math.min(100, pct).toFixed(1) + '%' }))))));
+  }
+  const ok = rapDescrizione() && R.cat && imp > 0;
+  fine.push(el('button', { type: 'button', id: 'rapSalva', class: 'bottone', disabled: ok ? null : '', onclick: salvaRapido },
+    ok ? 'Salva · ' + R.cat + ' ' + eur(imp) : rapDescrizione() ? 'Scegli una categoria' : 'Scrivi una descrizione'));
+  fine.push(el('div', { class: 'mov-nota' }, 'Vuoi cambiare data o aggiungere una nota? ', el('a', { href: '#', class: 'collegamento', onclick: e => { e.preventDefault(); compilaModulo(); go('ins'); } }, 'Tutti i campi')));
+  fill($('rapFine'), fine);
+}
+// descrizione da salvare: quella suggerita e scelta (anche se hai scritto solo l'inizio) o il testo scritto
+function rapDescrizione() { const R = S.rap; return (R.scelta && R.scelta.d ? R.scelta.d : R.desc).trim(); }
+// porta i dati del rapido nel modulo completo (che fa il salvataggio vero)
+function compilaModulo() {
+  const R = S.rap;
+  if (S.edit) endEdit(true);
+  setSign(R.sign, true);
+  $('amount').value = R.cifre;
+  $('desc').value = rapDescrizione();
+  S.form.catSugg = []; S.form.catManuale = false; S.form.catAuto = false; renderCatSugg();
+  if (R.cat && padreOf[R.cat]) setCategory(R.cat); else { S.form.cat = null; S.form.padre = null; renderCats(); }
+  setConto(R.conto); setDate(R.giorno);
+  S.form.descToccata = !!rapDescrizione();
+  validate();
+}
+async function salvaRapido() {
+  const R = S.rap, b = $('rapSalva');
+  compilaModulo();
+  if (!validate()) { go('ins'); return; }
+  if (b) { b.disabled = true; b.textContent = 'Salvataggio…'; }
+  await $('save').onclick();
+  if ($('desc').value) { go('ins'); return; } // errore: il modulo resta compilato per riprovare
+  S.rap = null;
+  go(R.da || 'home');
+}
 
 /* ======================= IL MESE (09/12/2026) =======================
    Ogni mese è un capitolo: titolo, illustrazione della stagione, due righe di racconto e le voci
