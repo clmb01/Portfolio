@@ -474,7 +474,7 @@ function go(v, tornando) {
     const sez = $('v-' + k); sez.classList.toggle('hidden', k !== sezione && k !== sezSotto);
     sez.classList.toggle('foglio', !!foglio && k === sezione); if (foglio && k === sezione) sez.dataset.foglio = foglio;
     if (k === sezione && foglio) { sez.setAttribute('role', 'dialog'); sez.setAttribute('aria-modal', 'true'); } else { sez.removeAttribute('role'); sez.removeAttribute('aria-modal'); }
-    if (k === sezione && foglio && !sez.querySelector('.intestazione')) testaFoglio(sez, v);
+    if (k === sezione && foglio && DA_PROFILO.indexOf(v) >= 0 && !sez.querySelector('.intestazione')) testaFoglio(sez, v);
   });
   $('foglioVelo').classList.toggle('hidden', !foglio);
   $('title').textContent = TITLES[sotto] || TITLES[v];
