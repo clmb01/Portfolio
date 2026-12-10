@@ -47,12 +47,17 @@
     if (iso(y, m, 15) <= oggiIso) op(iso(y, m, 15), 'Conto corrente', k === 2 ? -865.47 : -862.97, 'Mutuo', 'Casa', 'RATA MUTUO');
     if (k !== 3 && iso(y, m, 5) <= oggiIso) op(iso(y, m, 5), 'Carta', -355.57, 'Rata auto', 'Trasporti', 'Finanziamento auto');
   }
+  // ogni mese il giroconto che tiene la carta in positivo (Trasferimenti: fuori dalle spese)
+  for (let k = 7; k >= 0; k--) {
+    const [y, m] = meseDa(k), d = iso(y, m, giorno(y, m, 1));
+    if (d <= oggiIso) { op(d, 'Conto corrente', -1800, 'Giroconto OUT', 'Trasferimenti', 'Verso Carta'); op(d, 'Carta', 1800, 'Giroconto IN', 'Trasferimenti', 'Da Conto corrente'); }
+  }
   const dEss = iso(Y, M, Math.max(1, G - 1));
   op(dEss, 'Carta', -46.2, 'Supermercato', 'Spesa', 'Esselunga'); op(dEss, 'Carta', -46.2, 'Supermercato', 'Spesa', 'Esselunga'); // un possibile doppione
   op(oggiIso, 'Carta', -3.8, 'Caffè', 'Bar', 'Caffè e brioche');
   ops.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[6] - b[6]);
 
-  const padri = [['Entrate', ['Stipendio']]].concat(cats.map(c => [c[0], [c[1]]])).concat([['Casa', ['Mutuo']], ['Trasporti', ['Rata auto']], ['Investimenti', ['ETF']]]);
+  const padri = [['Entrate', ['Stipendio']]].concat(cats.map(c => [c[0], [c[1]]])).concat([['Casa', ['Mutuo']], ['Trasporti', ['Rata auto']], ['Investimenti', ['ETF']], ['Trasferimenti', ['Giroconto OUT', 'Giroconto IN']]]);
   const categorie = []; padri.forEach(([p, f]) => { const c = categorie.find(x => x.padre === p); if (c) c.figli.push(...f); else categorie.push({ padre: p, figli: f.slice() }); });
   const fmtIt = d => d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4);
   const recenti = () => ops.slice(-20).reverse().map((o, i) => ({ id: o[6], row: i + 2, data: fmtIt(o[0]), iso: o[0], conto: o[1], importo: o[2], cat: o[3], padre: o[4], desc: o[5] }));

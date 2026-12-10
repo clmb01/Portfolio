@@ -415,6 +415,7 @@ body.senza-barra{padding-bottom:0}
   #home>.intestazione,#pat>.intestazione,#conto>.intestazione{display:flex}
   #home>.intestazione .avatar{display:none}
   #pat>.sezione-pat{break-before:column}
+  #pat>.sezione-pat~.sezione-pat{break-before:auto}
   /* Analisi */
   #analisi .griglia{grid-template-columns:repeat(3,minmax(0,1fr))}
   .an-grid,.an-grid.two,.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))!important}

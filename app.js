@@ -2286,7 +2286,7 @@ function lineaSvg(valori, etichette, colore, titolo) {
   const X = i => sx + i * (W - sx - dx) / (v.length - 1), Y = x => sy + (1 - (x - min) / sp) * (H - sy - gy);
   const pts = v.map((x, i) => isFinite(x) ? X(i).toFixed(1) + ',' + Y(x).toFixed(1) : null).filter(Boolean);
   const passo = Math.max(1, Math.ceil(v.length / 5));
-  const tacche = etichette.map((t, i) => (i % passo === 0 || i === v.length - 1) && !(i !== v.length - 1 && v.length - 1 - i < passo / 2)
+  const tacche = etichette.map((t, i) => (i % passo === 0 || i === v.length - 1) && !(i !== v.length - 1 && v.length - 1 - i < passo * .8)
     ? '<text x="' + X(i).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="' + (i === 0 ? 'start' : i === v.length - 1 ? 'end' : 'middle') + '">' + t + '</text>' : '').join('');
   const id = 'g' + Math.random().toString(36).slice(2, 7);
   const sp2 = el('div', { class: 'grafico', role: 'img', 'aria-label': titolo });
@@ -2446,7 +2446,7 @@ function renderPatrimonio() {
   else {
     const n = s.date.length, from = S.patRange ? Math.max(0, n - S.patRange) : 0;
     const last = k => (s[k] ? s[k][n - 1] : null), tot = last('tot'), tot12 = n > 12 ? s.tot[n - 13] : null;
-    const etichette = s.date.slice(from).map(d => { const [y, m] = d.split('-'); return MESI[Number(m) - 1][0].toUpperCase() + y.slice(2); });
+    const etichette = s.date.slice(from).map(d => { const [y, m] = d.split('-'); return MESI[Number(m) - 1] + ' ' + y.slice(2); });
     parti.push(el('section', { class: 'tessera' },
       el('span', { class: 'etichetta' }, 'Patrimonio totale'),
       el('div', { class: 'cifra cifra--grande' }, eur0(tot)),
