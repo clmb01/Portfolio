@@ -478,3 +478,13 @@ body.senza-barra{padding-bottom:0}
 .rend-tabella{margin-top:10px}
 .rend-tabella summary{cursor:pointer;font-weight:700;color:var(--verde);font-size:13px;padding:6px 0}
 .fill.teal{background:var(--teal)}
+/* 10/12/2026: accesso e collegamento a tutta pagina: niente spazio per la barra laterale né per la barra in basso, niente scorrimento */
+body:has(#setup:not(.hidden)),body:has(#lock:not(.hidden)){padding:0!important}
+body:has(#setup.setup--onb:not(.hidden)) #setup{margin:0 auto}
+/* su schermi grandi il modulo resta raccolto al centro, con il pulsante subito sotto i campi */
+@media (min-width:1024px){
+  .lock.onb .lock-box,.setup.setup--onb{justify-content:center}
+  .setup--onb>.stack{margin-top:28px!important}
+  .lock.onb form,.lock.onb #lockTema{flex:0 0 auto}
+  .lock.onb #lockBtn,.lock.onb #lockOffer,.lock.onb #lockInizia{margin-top:28px}
+}
