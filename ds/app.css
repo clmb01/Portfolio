@@ -488,3 +488,13 @@ body:has(#setup.setup--onb:not(.hidden)) #setup{margin:0 auto}
   .lock.onb form,.lock.onb #lockTema{flex:0 0 auto}
   .lock.onb #lockBtn,.lock.onb #lockOffer,.lock.onb #lockInizia{margin-top:28px}
 }
+/* 10/12/2026: stato dei campi (errore / ok) e messaggio sotto */
+.f.f--errore,.input.f--errore,.campo input.f--errore{box-shadow:inset 0 0 0 2px var(--rosso)!important;outline:none}
+.f.f--ok,.input.f--ok,.campo input.f--ok{box-shadow:inset 0 0 0 2px var(--verde)}
+.campo-msg{margin:6px 2px 0!important;font-size:12.5px;line-height:1.35;font-weight:600;color:var(--muto);text-transform:none;letter-spacing:0}
+.campo-msg:empty{display:none}
+.campo-msg--errore{color:var(--rosso-testo,var(--rosso))!important;font-weight:700}
+.campo-msg--errore::before{content:'!';display:inline-grid;place-items:center;width:15px;height:15px;border-radius:999px;background:var(--rosso);color:#fff;font-size:10px;font-weight:900;margin-right:6px;vertical-align:-2px}
+.campo-msg--ok{color:var(--verde-testo,var(--verde))}
+.campo-msg--ok::before{content:'✓';margin-right:5px;font-weight:900}
+.f.f--errore:focus,.f.f--ok:focus{outline:none!important}

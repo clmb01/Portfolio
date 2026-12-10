@@ -238,14 +238,57 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('setup'
 // foglio aperto su schermo largo: Esc o clic sul velo lo chiudono come il tasto Indietro
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('con-foglio') && $('setup').classList.contains('hidden') && (!$('preferiti') || $('preferiti').classList.contains('hidden'))) indietro(); });
 $('foglioVelo').onclick = () => indietro();
+/* 10/12/2026: messaggi sotto i campi, come nei moduli classici: bordo rosso + testo dell'errore,
+   bordo verde quando il valore va bene, suggerimento grigio quando non c'è niente da segnalare */
+function msgCampo(inp) {
+  let m = inp.nextElementSibling;
+  if (!m || !m.classList.contains('campo-msg')) {
+    m = document.createElement('p'); m.className = 'campo-msg'; m.id = inp.id + 'Msg'; m.setAttribute('aria-live', 'polite');
+    inp.insertAdjacentElement('afterend', m); inp.setAttribute('aria-describedby', m.id);
+  }
+  return m;
+}
+function statoCampo(inp, stato, testo) { // stato: 'errore' | 'ok' | null
+  const m = msgCampo(inp);
+  inp.classList.toggle('f--errore', stato === 'errore'); inp.classList.toggle('f--ok', stato === 'ok');
+  if (stato === 'errore') inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid');
+  m.className = 'campo-msg' + (stato ? ' campo-msg--' + stato : '');
+  m.textContent = testo || inp.dataset.aiuto || '';
+}
+// regole: funzione che dà il testo dell'errore ('' = va bene). L'errore compare quando lasci il campo o premi il pulsante,
+// poi si aggiorna mentre scrivi; okTesto (facoltativo) è il messaggio verde quando il valore va bene.
+function regolaCampo(inp, regola, okTesto) {
+  inp._regola = regola; inp._ok = okTesto;
+  const verifica = () => { const e = regola(inp.value); statoCampo(inp, e ? 'errore' : inp.value ? 'ok' : null, e || (inp.value && okTesto ? (typeof okTesto === 'function' ? okTesto(inp.value) : okTesto) : '')); return !e; };
+  inp._verifica = verifica;
+  inp.addEventListener('blur', () => { if (inp.value || inp._toccato) verifica(); inp._toccato = true; });
+  inp.addEventListener('input', () => { if (inp.classList.contains('f--errore') || inp.classList.contains('f--ok')) verifica(); });
+  statoCampo(inp, null);
+}
+// verifica tutti i campi e porta il cursore sul primo sbagliato
+function verificaCampi(...ids) {
+  let primo = null;
+  ids.forEach(id => { const i = $(id); if (i && i._verifica && !i._verifica() && !primo) primo = i; });
+  if (primo) primo.focus();
+  return !primo;
+}
+function azzeraCampi(...ids) { ids.forEach(id => { const i = $(id); if (i) { i._toccato = false; statoCampo(i, null); } }); }
+const URL_APP = /^https:\/\/script\.google\.com\/macros\/s\/[^/\s]+\/exec$/;
+$('cfgUrl').dataset.aiuto = 'In Apps Script: Esegui il deployment › Gestisci deployment › copia l\'URL dell\'App web.';
+$('cfgKey').dataset.aiuto = 'Il testo che compare eseguendo creaChiave() nell\'editor dello script.';
+regolaCampo($('cfgUrl'), v => { v = v.trim(); if (!v) return 'Incolla l\'indirizzo dell\'App web.';
+  if (!/^https:\/\/script\.google\.com\/macros\/s\//.test(v)) return 'Deve iniziare con https://script.google.com/macros/s/';
+  if (!/\/exec$/.test(v)) return v.endsWith('/dev') ? 'Questo è l\'indirizzo di prova (/dev): usa quello che finisce con /exec.' : 'Deve finire con /exec.';
+  return URL_APP.test(v) ? '' : 'L\'indirizzo non è valido: copialo di nuovo dalla pagina del deployment.'; }, 'Indirizzo corretto.');
+regolaCampo($('cfgKey'), v => v.trim() ? (v.trim().length < 16 ? 'La chiave sembra troppo corta: copiala tutta.' : '') : 'Incolla la chiave.');
 $('cfgSave').onclick = async () => {
   const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
   if (!url && !key) {
     if (NELL_APP) { await invoke('archivio_elimina'); location.reload(); return; } // nell'app: via tutto l'archivio
     ['cfg', 'init', 'stats', 'queue', 'tok', 'auth'].forEach(store.del); location.reload(); return;
   }
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(url)) { $('cfgMsg').textContent = 'L\'URL deve essere quello dell\'App web e finire con /exec.'; return; }
-  $('cfgSave').disabled = true; $('cfgMsg').textContent = 'Verifica in corso…';
+  if (!verificaCampi('cfgUrl', 'cfgKey')) { $('cfgMsg').textContent = ''; return; }
+  $('cfgSave').disabled = true; $('cfgMsg').className = 'note'; $('cfgMsg').textContent = 'Verifica in corso…';
   const prev = store.get('cfg', null);
   store.set('cfg', { url, key });
   try {
@@ -256,7 +299,11 @@ $('cfgSave').onclick = async () => {
     if (avviato) start(); else avviaConAccesso();
   } catch (e) {
     if (prev) store.set('cfg', prev); else store.del('cfg');
+    $('cfgMsg').className = 'note campo-msg campo-msg--errore';
     $('cfgMsg').textContent = 'Collegamento non riuscito: ' + e.message;
+    // chiave sbagliata o indirizzo che non risponde: lo segno sul campo giusto
+    if (/chiave|key|autoriz|401|403/i.test(e.message)) statoCampo($('cfgKey'), 'errore', 'Lo script non accetta questa chiave: controlla di averla copiata tutta.');
+    else if (e instanceof NetError || /404|html|json/i.test(e.message)) statoCampo($('cfgUrl'), 'errore', 'Questo indirizzo non risponde come lo script di Finanze: controlla il deployment.');
   } finally { $('cfgSave').disabled = false; }
 };
 $('btnRefresh').onclick = () => { if (S.view === 'cat') loadCategorie(true); else if (S.view === 'cc') loadConti(true, true); else if (S.view === 'gc') loadGc(true, true); else if (S.view.indexOf('an-') === 0) loadAn(true, true); else if (S.view === 'st1') loadSt1(true, true); else if (S.view === 'st2') loadSt2(true, true); else if (S.view === 'st3') loadRend(true, true); else if (S.view === 'sd') loadSalute(true, true); else if (S.view === 'cerca') loadCerca(true, true); else refreshAll(true); };
@@ -4828,7 +4875,7 @@ function mostraBlocco(modo, msg) {
     : 'Inserisci utente e password' + (a && a.bio ? ', oppure usa l\'impronta.' : '.');
   $('lockBtn').textContent = modo === 'crea' ? 'Avanti' : 'Accedi';
   if (a && a.utente && !$('lockUser').value) $('lockUser').value = a.utente;
-  $('lockPwd').value = ''; $('lockPwd2').value = '';
+  $('lockPwd').value = ''; $('lockPwd2').value = ''; azzeraCampi('lockUser', 'lockPwd', 'lockPwd2');
   $('lockMsg').textContent = msg || '';
   if (modo === 'accedi' && a && a.bio && !msg) setTimeout(sbloccaConImpronta, 300); // provo subito l'impronta
   else setTimeout(() => ($('lockUser').value ? $('lockPwd') : $('lockUser')).focus(), 100);
@@ -4837,7 +4884,7 @@ function sblocca() {
   accessoOk = true;
   document.body.classList.remove('bloccata');
   $('lock').classList.add('hidden');
-  $('lockPwd').value = ''; $('lockPwd2').value = '';
+  $('lockPwd').value = ''; $('lockPwd2').value = ''; azzeraCampi('lockUser', 'lockPwd', 'lockPwd2');
   if (!avviato) { avviato = true; start(); } else flushQueue();
   renderAccesso();
 }
@@ -4868,11 +4915,8 @@ async function avviaConAccesso() {
 $('lockForm').onsubmit = async ev => {
   ev.preventDefault();
   const utente = $('lockUser').value.trim(), pwd = $('lockPwd').value, btn = $('lockBtn'), msg = $('lockMsg');
-  if (!utente || !pwd) { msg.textContent = 'Scrivi utente e password.'; return; }
-  if (modoLock === 'crea') {
-    if (pwd.length < PWD_MIN) { msg.textContent = 'La password deve avere almeno ' + PWD_MIN + ' caratteri.'; return; }
-    if (pwd !== $('lockPwd2').value) { msg.textContent = 'Le due password non coincidono.'; return; }
-  }
+  msg.textContent = '';
+  if (!verificaCampi(...(modoLock === 'crea' ? ['lockUser', 'lockPwd', 'lockPwd2'] : ['lockUser', 'lockPwd']))) return;
   btn.disabled = true; msg.textContent = ''; btn.textContent = modoLock === 'crea' ? 'Creazione…' : 'Verifica…';
   try {
     let sale, r;
@@ -4912,7 +4956,8 @@ $('lockForm').onsubmit = async ev => {
       }
     }
   } catch (e) {
-    msg.textContent = e instanceof NetError ? 'Sei offline: per il primo accesso serve la rete.' : e.message;
+    if (!(e instanceof NetError) && /password|utente/i.test(e.message)) { statoCampo($('lockPwd'), 'errore', e.message + '.'); $('lockPwd').focus(); }
+    else msg.textContent = e instanceof NetError ? 'Sei offline: per il primo accesso serve la rete.' : e.message;
   } finally {
     btn.disabled = false; btn.textContent = modoLock === 'crea' ? 'Avanti' : 'Accedi';
   }
@@ -4947,6 +4992,16 @@ $('lockPwd').addEventListener('input', () => {
   $('pwdForza').querySelectorAll('.forza__barre span').forEach((x, i) => { x.style.background = i < punti ? 'var(--' + col + ')' : ''; });
   const t = $('pwdForza').querySelector('.forza__testo'); t.textContent = p ? p.length + ' caratteri · ' + testi[punti] : ''; t.style.color = 'var(--' + col + '-testo, var(--muto))';
 });
+
+// 10/12/2026: messaggi sotto i campi dell'accesso (le regole della password nuova valgono solo quando la crei)
+regolaCampo($('lockUser'), v => v.trim() ? '' : 'Scrivi il nome utente.');
+regolaCampo($('lockPwd'), v => !v ? 'Scrivi la password.' : modoLock === 'crea' && v.length < PWD_MIN ? 'Mancano ' + (PWD_MIN - v.length) + ' caratteri: ne servono almeno ' + PWD_MIN + '.' : '');
+regolaCampo($('lockPwd2'), v => !v ? 'Ripeti la password.' : v !== $('lockPwd').value ? 'Le due password non coincidono.' : '', 'Le password coincidono.');
+$('lockPwd').addEventListener('input', () => { if ($('lockPwd2').value) $('lockPwd2')._verifica(); });
+regolaCampo($('pwdOld'), v => v ? '' : 'Scrivi la password attuale.');
+regolaCampo($('pwdNew'), v => !v ? 'Scrivi la nuova password.' : v.length < PWD_MIN ? 'Mancano ' + (PWD_MIN - v.length) + ' caratteri: ne servono almeno ' + PWD_MIN + '.' : '', v => v.length + ' caratteri: va bene.');
+regolaCampo($('pwdNew2'), v => !v ? 'Ripeti la nuova password.' : v !== $('pwdNew').value ? 'Le due password non coincidono.' : '', 'Le password coincidono.');
+$('pwdNew').addEventListener('input', () => { if ($('pwdNew2').value) $('pwdNew2')._verifica(); });
 
 /* --- impronta --- */
 async function attivaImpronta() {
@@ -5031,8 +5086,8 @@ async function renderAccesso() {
 $('pwdForm').onsubmit = async ev => {
   ev.preventDefault();
   const a = accLocale(), vecchia = $('pwdOld').value, nuova = $('pwdNew').value, msg = $('pwdMsg');
-  if (nuova.length < PWD_MIN) { msg.textContent = 'La nuova password deve avere almeno ' + PWD_MIN + ' caratteri.'; return; }
-  if (nuova !== $('pwdNew2').value) { msg.textContent = 'Le due password nuove non coincidono.'; return; }
+  msg.textContent = '';
+  if (!verificaCampi('pwdOld', 'pwdNew', 'pwdNew2')) return;
   msg.textContent = 'Aggiornamento…';
   try {
     const sale = (await api('authSale', { utente: a.utente })).sale;
@@ -5043,6 +5098,7 @@ $('pwdForm').onsubmit = async ev => {
     store.set('auth', Object.assign({}, accLocale(), { sale: saleNuovo, verif: await sha256(dkNuova + ':locale') }));
     await archivioConPassword(nuova);
     ['pwdOld', 'pwdNew', 'pwdNew2'].forEach(id => { $(id).value = ''; });
+    azzeraCampi('pwdOld', 'pwdNew', 'pwdNew2');
     $('pwdForm').classList.add('hidden'); msg.textContent = '';
     toast('Password cambiata: gli altri dispositivi dovranno accedere di nuovo');
   } catch (e) { msg.textContent = (e instanceof NetError ? 'Sei offline: ' : '') + e.message; }
