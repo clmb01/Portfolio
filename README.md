@@ -22,51 +22,118 @@ Sito Attivo
 
 ## Come installare l'app
 
-Ci sono due modi. Funzionano con gli stessi dati, perché i dati stanno sempre nel tuo foglio Google.
-- **Dal sito (PWA)**: si installa dal browser in pochi secondi, su qualsiasi sistema, e si aggiorna da sola.
-- **App nativa (Tauri)**: un file da scaricare e installare, che tiene i dati cifrati sul dispositivo
-  e su Android si sblocca con l'impronta.
+Puoi usare Finanze in due modi. In tutti e due i casi i dati restano nel tuo foglio Google:
+cambiare modo o dispositivo non fa perdere niente.
 
-Al primo avvio, in tutti e due i casi, l'app chiede l'indirizzo dell'App web di Apps Script e la chiave
-(creata con `creaChiave()` nel foglio), poi una password per aprire l'app.
+| | **App dal sito** (consigliata per iniziare) | **App da scaricare** |
+|---|---|---|
+| Cos'è | Il sito aggiunto alla schermata Home o al Dock, si apre come un'app | Un programma vero da installare |
+| Su quali sistemi | Tutti, anche iPhone e iPad | Android, Windows, Mac, Linux |
+| Aggiornamenti | Da soli | Scarichi e installi la nuova versione |
+| In più | — | Dati cifrati sul dispositivo; su Android sblocco con l'impronta |
+
+**Indirizzo del sito:** https://clmb01.github.io/Portfolio/
+
+**Pagina dei download:** [Releases → ultima versione](../../releases/latest).
+In fondo alla pagina, sotto *Assets*, ci sono i file per ogni sistema:
+
+| Sistema | File da scaricare |
+|---|---|
+| Android | `Finanze-Android.apk` |
+| Windows | `Finanze-Windows-setup.exe` |
+| Mac | `Finanze-macOS.dmg` |
+| Linux | `Finanze-Linux.AppImage` (oppure `Finanze-Linux.deb` su Ubuntu e Debian) |
+
+---
+
+### iPhone e iPad
+Su iPhone e iPad c'è solo l'app dal sito (per l'app da scaricare servirebbe l'App Store).
+1. Apri **Safari** (deve essere Safari, non Chrome).
+2. Vai su **https://clmb01.github.io/Portfolio/**.
+3. Tocca il pulsante **Condividi**: il quadrato con la freccia verso l'alto, in basso al centro
+   (su iPad in alto a destra).
+4. Scorri il menu e tocca **Aggiungi alla schermata Home**, poi **Aggiungi** in alto a destra.
+5. Sulla schermata Home compare l'icona **Finanze**: aprila da lì, non da Safari.
 
 ### Android
-- **PWA**: apri il sito con Chrome, tocca il menu ⋮ e scegli **Installa app** (o **Aggiungi a schermata Home**).
-- **APK**: nella pagina **Actions** del repository apri l'ultima esecuzione riuscita di **App**, scarica
-  l'artefatto `finanze-android-debug`, estrai lo zip e apri il file `.apk` sul telefono. La prima volta Android
-  chiede di consentire l'installazione da quella app (Impostazioni › App › accesso speciale › Installa app sconosciute).
-  È una versione di prova firmata con la chiave di debug: per aggiornarla installa il nuovo APK sopra il vecchio.
+**App dal sito (più semplice)**
+1. Apri **Chrome** e vai su **https://clmb01.github.io/Portfolio/**.
+2. Tocca i **tre puntini ⋮** in alto a destra.
+3. Tocca **Installa app** (su alcuni telefoni si chiama **Aggiungi a schermata Home**) e conferma.
+4. L'icona **Finanze** compare tra le app.
 
-### iPhone e iPad (iOS / iPadOS)
-- **PWA**: apri il sito con **Safari**, tocca **Condividi** (il quadrato con la freccia) e scegli
-  **Aggiungi alla schermata Home**. Si apre a tutto schermo come un'app.
-- L'app nativa per iOS non c'è ancora: servono un Mac con Xcode e un account Apple Developer
-  (`npm run tauri ios init` e `npm run tauri ios build`).
+**App da scaricare (con sblocco con l'impronta)**
+1. Dal telefono apri la [pagina dei download](../../releases/latest) e tocca **Finanze-Android.apk**.
+2. A download finito tocca la notifica, oppure apri l'app **File** › **Download** e tocca il file.
+3. La prima volta Android dice che per sicurezza non può installare app da questa fonte:
+   tocca **Impostazioni**, attiva **Consenti da questa fonte** e torna indietro.
+4. Tocca **Installa**. Se compare *Play Protect* tocca **Installa comunque**
+   (l'app non viene dal Play Store, per questo lo chiede).
+5. Tocca **Apri**.
+
+Per aggiornarla scarica la nuova versione e ripeti dal punto 1. Se Android dice *App non installata*,
+disinstalla prima la vecchia (tieni premuta l'icona › **Disinstalla**) e poi installa la nuova:
+al primo avvio rimetti indirizzo, chiave e password.
 
 ### Windows
-- **PWA**: apri il sito con Edge o Chrome e clicca l'icona **Installa** nella barra degli indirizzi
-  (oppure menu › App › Installa questo sito come app).
-- **Installatore**: nella pagina **Actions** avvia **App** con **Run workflow** spuntando
-  *Crea anche gli installatori*; a fine esecuzione scarica `finanze-Windows` e apri il file `.msi`
-  (o il `-setup.exe`). L'installatore non è firmato: se compare *Windows ha protetto il PC*,
-  clicca **Ulteriori informazioni** e poi **Esegui comunque**.
+**App dal sito**
+1. Apri **Edge** o **Chrome** e vai su **https://clmb01.github.io/Portfolio/**.
+2. Nella barra degli indirizzi, a destra, clicca l'icona **Installa** (un monitor con una freccia).
+   Se non la vedi: menu **⋯** › **App** › **Installa questo sito come app**.
+3. Clicca **Installa**. Finanze compare nel menu Start.
 
-### macOS
-- **PWA**: con Safari (macOS 14 o successivo) menu **File › Aggiungi al Dock**; con Chrome o Edge
-  l'icona **Installa** nella barra degli indirizzi.
-- **Installatore**: come per Windows, scarica `finanze-macOS`, apri il `.dmg` e trascina **Finanze**
-  in **Applicazioni**. L'app non è firmata da Apple: la prima volta fai clic destro sull'app › **Apri**,
-  oppure vai in Impostazioni di Sistema › Privacy e sicurezza › **Apri comunque**.
+**App da scaricare**
+1. Apri la [pagina dei download](../../releases/latest) e scarica **Finanze-Windows-setup.exe**.
+2. Apri il file dalla cartella **Download**.
+3. Se compare la finestra blu *Windows ha protetto il PC*, clicca **Ulteriori informazioni** e poi
+   **Esegui comunque**. Succede perché l'installatore non ha una firma a pagamento, non perché sia pericoloso.
+4. Segui l'installazione (**Avanti**, **Installa**, **Fine**). Finanze compare nel menu Start.
+
+### Mac
+**App dal sito**
+- Con **Safari** (macOS Sonoma o più recente): vai su **https://clmb01.github.io/Portfolio/**, poi menu
+  **File** › **Aggiungi al Dock** › **Aggiungi**.
+- Con **Chrome** o **Edge**: icona **Installa** a destra nella barra degli indirizzi › **Installa**.
+
+**App da scaricare** (funziona sia sui Mac Intel che su quelli con chip Apple)
+1. Apri la [pagina dei download](../../releases/latest) e scarica **Finanze-macOS.dmg**.
+2. Apri il file: si apre una finestra con l'icona di Finanze e la cartella Applicazioni.
+   **Trascina Finanze sulla cartella Applicazioni**, poi chiudi la finestra.
+3. Apri **Applicazioni** nel Finder e fai doppio clic su **Finanze**. La prima volta il Mac dice che
+   non può verificare lo sviluppatore: clicca **Fine** (o **OK**).
+4. Apri **Impostazioni di Sistema** › **Privacy e sicurezza**, scorri in basso fino al messaggio su Finanze
+   e clicca **Apri comunque**, poi inserisci la password del Mac.
+5. Da qui in poi Finanze si apre normalmente, anche dal Launchpad o dal Dock.
 
 ### Linux
-- **PWA**: con Chrome, Chromium o Edge, icona **Installa** nella barra degli indirizzi (Firefox non installa le PWA).
-- **Installatore**: scarica `finanze-Linux` dalla pagina **Actions** (come per Windows).
-  - Debian/Ubuntu: `sudo apt install ./Finanze_*.deb`
-  - Qualsiasi distribuzione: `chmod +x Finanze_*.AppImage` e poi `./Finanze_*.AppImage`
-  - Serve WebKitGTK 4.1 (già presente su Ubuntu 22.04 e successive).
+**App dal sito:** con **Chrome**, **Chromium** o **Edge** vai su **https://clmb01.github.io/Portfolio/**
+e clicca l'icona **Installa** nella barra degli indirizzi (Firefox non permette di installare i siti).
+
+**App da scaricare**
+- **Ubuntu, Debian, Mint:** scarica **Finanze-Linux.deb** e aprilo con un doppio clic (si apre il
+  Centro software) › **Installa**. Da terminale: `sudo apt install ./Finanze-Linux.deb`
+- **Qualsiasi altra distribuzione:** scarica **Finanze-Linux.AppImage**, clic destro › **Proprietà** ›
+  **Permessi** › spunta **Consenti l'esecuzione come programma**, poi doppio clic.
+  Da terminale: `chmod +x Finanze-Linux.AppImage && ./Finanze-Linux.AppImage`
+
+---
+
+### Primo avvio (uguale ovunque)
+1. **Collega il tuo foglio:** incolla l'indirizzo dell'App web di Apps Script (inizia con
+   `https://script.google.com/macros/s/`) e la chiave creata nel foglio con `creaChiave()`. Tocca **Avanti**.
+2. **Scegli una password** di almeno 12 caratteri: serve per aprire l'app su questo dispositivo.
+3. Sul telefono puoi attivare lo **sblocco con l'impronta**.
+4. Scegli **chiaro**, **scuro** o **automatico** e tocca **Inizia**.
+
+Indirizzo e chiave restano solo su quel dispositivo: su un telefono o computer nuovo vanno inseriti di nuovo.
+
+### Per chi gestisce il repository: pubblicare una nuova versione
+1. Su GitHub apri la scheda **Actions** › **Rilascio** (a sinistra) › **Run workflow**.
+2. Scrivi il numero di versione (per esempio `1.0.1`) e clicca **Run workflow**.
+3. Dopo circa 20 minuti la nuova versione compare in **Releases** con tutti i file elencati sopra.
 
 ### Compilare da soli
-Per creare gli installatori sul proprio computer invece che con GitHub Actions vedi la sezione
+Per creare gli installatori sul proprio computer vedi la sezione
 [App per telefono e computer (Tauri)](#app-per-telefono-e-computer-tauri) qui sotto.
 
 ## App per telefono e computer (Tauri)
@@ -92,4 +159,4 @@ Prove: `cd src-tauri && cargo test`.
 ## Prove e controlli automatici (09/12/2026)
 - `npm run prove` – calcoli che toccano i soldi (importi, estratti conto, XIRR), con `app.js` caricato fuori dal browser (`prove/`)
 - `vendor/SHA256SUMS` – impronte delle librerie: se un file in `vendor/` cambia, le verifiche falliscono (dopo un aggiornamento voluto: `cd vendor && sha256sum *.js > SHA256SUMS`)
-- GitHub Actions: **Verifiche** a ogni push; **App** crea l'APK di prova per Android (scaricabile dalla pagina dell'esecuzione) e, a richiesta, gli installatori per computer
+- GitHub Actions: **Verifiche** a ogni push; **App** crea l'APK di prova per Android (scaricabile dalla pagina dell'esecuzione) e, a richiesta, gli installatori per computer; **Rilascio** pubblica una Release con tutti i file da scaricare
