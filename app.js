@@ -470,12 +470,21 @@ function go(v, tornando) {
   const n = nomeUtente(); if (n) $('btnMenu').textContent = $('navAvatar').textContent = n[0];
   const sezDi = x => x.indexOf('an-') === 0 ? 'an' : x === 'fin-nuovo' || x === 'fin-est' ? x : x.indexOf('fin') === 0 ? 'fin' : x; // le analisi (e i finanziamenti) condividono una sola sezione
   const sezione = sezDi(v), sezSotto = sezDi(sotto);
+  // 10/12/2026: passando da un popup all'altro la cornice resta ferma e scorre solo il contenuto
+  const popupPrima = document.querySelector('section.view.foglio[data-foglio="popup"]:not(.hidden)');
   ['home', 'analisi', 'mov', 'rapido', 'profilo', 'det', 'chiusura', 'chiusa', 'carte', 'conto', 'fin', 'fin-nuovo', 'fin-est', 'mese', 'ins', 'and', 'cmp', 'imp', 'cat', 'cc', 'gc', 'sd', 'cerca', 'an', 'st1', 'st2', 'st3', 'pat'].forEach(k => {
     const sez = $('v-' + k); sez.classList.toggle('hidden', k !== sezione && k !== sezSotto);
     sez.classList.toggle('foglio', !!foglio && k === sezione); if (foglio && k === sezione) sez.dataset.foglio = foglio;
     if (k === sezione && foglio) { sez.setAttribute('role', 'dialog'); sez.setAttribute('aria-modal', 'true'); } else { sez.removeAttribute('role'); sez.removeAttribute('aria-modal'); }
     if (k === sezione && foglio && DA_PROFILO.indexOf(v) >= 0 && !sez.querySelector('.intestazione')) testaFoglio(sez, v);
   });
+  const sezNuova = $('v-' + sezione), resta = foglio === 'popup' && popupPrima && popupPrima !== sezNuova;
+  document.querySelectorAll('section.view.foglio--resta').forEach(x => { if (x !== sezNuova || !resta) x.classList.remove('foglio--resta'); });
+  if (resta) {
+    sezNuova.classList.remove('foglio--resta'); void sezNuova.offsetWidth; // riparte l'animazione anche tornando su una vista già vista
+    sezNuova.dataset.dir = tornando ? 'indietro' : 'avanti'; sezNuova.classList.add('foglio--resta');
+    if (!tornando) sezNuova.scrollTop = 0;
+  }
   $('foglioVelo').classList.toggle('hidden', !foglio);
   $('title').textContent = TITLES[sotto] || TITLES[v];
   if (v === 'imp') renderImport();

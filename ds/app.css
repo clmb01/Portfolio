@@ -458,7 +458,22 @@ body.senza-barra{padding-bottom:0}
 @keyframes velo{from{opacity:0}}
 @keyframes pannello{from{transform:translateX(40px);opacity:0}}
 @keyframes popup{from{transform:translate(-50%,-46%);opacity:0}}
-@media (prefers-reduced-motion:reduce){.foglio-velo,.view.foglio{animation:none!important}}
+/* 10/12/2026: anche le operazioni frequenti diventano un popup della stessa misura fissa degli altri fogli */
+@media (min-width:1024px){
+  .preferiti{z-index:40}
+  .preferiti__fondo{inset:0;background:rgba(18,17,15,.55);backdrop-filter:blur(2px);animation:velo .18s ease-out}
+  .preferiti__lista{top:50%;left:calc(50% + 124px);right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(640px,100vw - 248px - 64px);height:min(780px,calc(100vh - 56px));max-width:none;margin:0;padding:36px 44px 40px;gap:12px;overflow-y:auto;overscroll-behavior:contain;background:var(--fondo);border-radius:28px;box-shadow:0 6px 0 var(--bordo),0 30px 80px rgba(0,0,0,.45);animation:popup .2s ease-out}
+  .preferiti__titolo{color:var(--testo);font-size:24px;font-weight:900;letter-spacing:-.02em;padding:0 0 8px}
+}
+/* 10/12/2026: da un popup all'altro (Profilo › Categorie…) la cornice non si riapre: entra solo il contenuto */
+@media (min-width:1024px){
+  .view.foglio.foglio--resta{animation:none}
+  .view.foglio.foglio--resta>*{animation:dentro-avanti .24s cubic-bezier(.2,.8,.2,1) both}
+  .view.foglio.foglio--resta[data-dir="indietro"]>*{animation-name:dentro-indietro}
+}
+@keyframes dentro-avanti{from{opacity:0;transform:translateX(28px)}}
+@keyframes dentro-indietro{from{opacity:0;transform:translateX(-28px)}}
+@media (prefers-reduced-motion:reduce){.foglio-velo,.view.foglio,.preferiti__fondo,.preferiti__lista,.view.foglio.foglio--resta>*{animation:none!important}}
 
 /* 09/12/2026: Finanziamenti (tavole M-*) e patrimonio netto */
 .barra--teal>span{background:var(--teal)}
