@@ -498,3 +498,14 @@ body:has(#setup.setup--onb:not(.hidden)) #setup{margin:0 auto}
 .campo-msg--ok{color:var(--verde-testo,var(--verde))}
 .campo-msg--ok::before{content:'✓';margin-right:5px;font-weight:900}
 .f.f--errore:focus,.f.f--ok:focus{outline:none!important}
+/* icona del messaggio allineata alla prima riga del testo */
+.campo-msg--errore,.campo-msg--ok{display:flex;align-items:flex-start;gap:6px}
+.campo-msg--errore::before,.campo-msg--ok::before{flex:none;margin:1px 0 0;vertical-align:0;line-height:1}
+.campo-msg--ok::before{width:15px;height:15px;display:grid;place-items:center;font-size:12px}
+.campo-msg--errore::before,.campo-msg--ok::before{margin-top:calc((1lh - 15px) / 2)}
+.campo-msg--errore,.campo-msg--ok{align-items:baseline}
+.campo-msg--errore::before,.campo-msg--ok::before{margin-top:0;transform:translateY(-1px)}
+/* 10/12/2026: striscia della modalità prova */
+.prova-barra{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 14px;background:var(--giallo);color:#2A2824;font-size:13px;font-weight:600;text-align:center}
+.prova-barra button{border:0;border-radius:999px;padding:5px 12px;background:#2A2824;color:#fff;font:inherit;font-weight:800;cursor:pointer;flex:none}
+body:has(#setup:not(.hidden)) .prova-barra,body:has(#lock:not(.hidden)) .prova-barra{display:none}

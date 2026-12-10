@@ -18,9 +18,10 @@
 <link rel="stylesheet" href="styles.css?v=40">
 <!-- 09/12/2026: design system "scuro caldo" (ds/) e il suo adattamento alle viste esistenti -->
 <link rel="stylesheet" href="ds/ds.css?v=1">
-<link rel="stylesheet" href="ds/app.css?v=23">
+<link rel="stylesheet" href="ds/app.css?v=28">
 </head>
 <body class="ds in-home">
+<div id="provaBarra" class="prova-barra hidden" role="status"><span><b>Modalità prova</b> · dati inventati, il tuo foglio non viene toccato</span><button id="provaEsci" type="button">Esci</button></div>
 
 <!-- ============ ACCESSO (08/12/2026) ============ -->
 <section id="lock" class="lock hidden" aria-label="Accesso">
@@ -75,6 +76,7 @@
   <div style="margin-top:20px" class="stack">
     <button id="cfgSave" class="btn">Collega</button>
     <button id="cfgCancel" class="btn ghost hidden">Torna all'app</button>
+    <button id="cfgProva" class="btn ghost" type="button">Prova con dati di esempio</button>
   </div>
   <p id="cfgMsg" class="note"></p>
   <div class="setup-theme">
@@ -514,7 +516,8 @@
 <div id="preferiti" class="preferiti hidden"><div id="preferitiFondo" class="preferiti__fondo"></div><div id="preferitiLista" class="preferiti__lista" role="dialog" aria-label="Operazioni frequenti"></div></div>
 <div id="avviso" class="avviso hidden" role="status"><span id="avvisoTesto" class="avviso__testo"></span><button type="button" id="avvisoAzione">Annulla</button></div>
 
-<script src="ds/icone.js?v=1"></script>
-<script src="app.js?v=68"></script>
+<script src="ds/icone.js?v=2"></script>
+<script src="demo.js?v=1"></script>
+<script src="app.js?v=70"></script>
 </body>
 </html>

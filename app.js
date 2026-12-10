@@ -91,6 +91,7 @@ class NetError extends Error {}
 async function api(action, extra) {
   const s = store.get('cfg', null);
   if (!s) throw new Error('App non collegata');
+  if (s.url === 'demo' && window.DEMO) return DEMO.risposta(action, extra); // 10/12/2026: modalità prova (demo.js)
   if (!navigator.onLine) { setNet(false); throw new NetError('Nessuna connessione'); } // inutile aspettare
   // tempo massimo: oltre, la rete viene considerata assente (le operazioni finiscono nella coda offline)
   const ms = /^import/.test(action) ? 150000 : 60000;
@@ -175,10 +176,11 @@ function showSetup(editing) {
   if (!editing) S.onb = true;
   $('setupOnb').classList.toggle('hidden', editing);
   $('setup').classList.toggle('setup--onb', !editing);
-  if (!editing && window.Icone) $('setupIcona').innerHTML = Icone.strumento('link', 56);
+  if (!editing && window.Icone) $('setupIcona').innerHTML = Icone.strumento('foglio', 56);
   document.querySelectorAll('#setup .setup-theme:not(#accBox):not(#bkBox)').forEach(x => x.classList.toggle('hidden', !editing));
   $('cfgSave').textContent = editing ? 'Collega' : 'Avanti';
   $('setupBack').classList.toggle('hidden', !editing);
+  $('cfgProva').classList.toggle('hidden', !!editing || !window.DEMO);
   if (editing && !setupInStoria) { history.pushState({ impostazioni: true }, ''); setupInStoria = true; }
   $('cfgMsg').textContent = editing ? 'Puoi cambiare indirizzo o chiave. Per scollegare questo dispositivo, svuota i campi e premi Collega.' : '';
   $('bkBox').classList.toggle('hidden', !editing);
@@ -281,6 +283,25 @@ regolaCampo($('cfgUrl'), v => { v = v.trim(); if (!v) return 'Incolla l\'indiriz
   if (!/\/exec$/.test(v)) return v.endsWith('/dev') ? 'Questo è l\'indirizzo di prova (/dev): usa quello che finisce con /exec.' : 'Deve finire con /exec.';
   return URL_APP.test(v) ? '' : 'L\'indirizzo non è valido: copialo di nuovo dalla pagina del deployment.'; }, 'Indirizzo corretto.');
 regolaCampo($('cfgKey'), v => v.trim() ? (v.trim().length < 16 ? 'La chiave sembra troppo corta: copiala tutta.' : '') : 'Incolla la chiave.');
+/* 10/12/2026: modalità prova con i dati inventati di demo.js, senza collegare il foglio */
+const inProva = () => { const c = store.get('cfg', null); return !!(c && c.url === 'demo'); };
+const CHIAVI_PROVA = ['cfg', 'init', 'stats', 'queue', 'tok', 'auth', 'lastSync', 'an', 'cat', 'cc', 'gc', 'rend', 'st1', 'st2', 'impDraft'];
+function entraInProva() {
+  const es = window.DEMO.esempi(), seminati = [];
+  if (!store.get('finanziamenti', null)) { store.set('finanziamenti', es.finanziamenti); seminati.push('finanziamenti'); }
+  if (!store.get('beni', null)) { store.set('beni', es.beni); seminati.push('beni'); }
+  ['chiusure', 'chiusuraSaldi'].forEach(k => { if (!store.get(k, null)) seminati.push(k); }); // create durante la prova: via all'uscita
+  store.set('provaSeminati', seminati);
+  store.set('cfg', { url: 'demo', key: 'demo' });
+  location.reload();
+}
+function esciDallaProva() {
+  CHIAVI_PROVA.concat(store.get('provaSeminati', []), ['provaSeminati']).forEach(store.del);
+  location.reload();
+}
+$('cfgProva').onclick = entraInProva;
+$('provaEsci').onclick = esciDallaProva;
+$('provaBarra').classList.toggle('hidden', !inProva());
 $('cfgSave').onclick = async () => {
   const url = $('cfgUrl').value.trim(), key = $('cfgKey').value.trim();
   if (!url && !key) {
@@ -1640,7 +1661,7 @@ async function renderProfilo() {
         el('button', { type: 'button', class: 'bottone-piccolo', id: 'profBk', onclick: backupOraProfilo }, 'Fai un backup ora'),
         bk && bk.cartella ? el('a', { class: 'chip chip--piccola', href: bk.cartella, target: '_blank', rel: 'noopener' }, 'Apri su Drive') : null)]),
     sezione('Collegamento'),
-    gruppo([rigaProfilo('link', 'Script e chiave', cfg ? cfg.url.replace(/^https?:\/\//, '').replace(/\/macros\/s\/[^/]+\//, '/…/') + ' · chiave salvata' : 'Non collegato', () => showSetup(true))]),
+    gruppo([rigaProfilo('foglio', 'Script e chiave', cfg ? cfg.url.replace(/^https?:\/\//, '').replace(/\/macros\/s\/[^/]+\//, '/…/') + ' · chiave salvata' : 'Non collegato', () => showSetup(true))]),
     el('div', { class: 'mov-nota', style: 'font-weight:600' }, 'Finanze · i dati restano sul tuo foglio Google')]);
   if (!S.prof.backup) caricaBackupProfilo();
 }
@@ -4898,6 +4919,7 @@ function blocca() {
 
 /* --- avvio --- */
 async function avviaConAccesso() {
+  if (inProva()) { $('lockUser').value = 'Prova'; S.onb = false; sblocca(); return; } // modalità prova: niente password
   if (NELL_APP && window.archivioAperto && accLocale()) { sblocca(); return; } // la password l'ha già chiesta archivio.js
   if (accLocale()) { mostraBlocco('accedi'); return; }
   try {
