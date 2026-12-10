@@ -425,11 +425,31 @@ function indietro() { if (history.state && history.state.vista === S.view) histo
    un pannello a destra (dettaglio) o un popup centrato (profilo, nuova operazione, chiusura, controlli). */
 const FOGLI = { profilo: 'popup', det: 'pannello', rapido: 'popup', chiusura: 'popup', chiusa: 'popup', carte: 'popup', 'fin-nuovo': 'popup', 'fin-est': 'popup' };
 const largo = () => window.matchMedia && window.matchMedia('(min-width:1024px)').matches;
+// 10/12/2026: gli strumenti aperti dal Profilo restano nel popup del Profilo (con la freccia per tornarci)
+const DA_PROFILO = ['cat', 'sd', 'gc', 'cc', 'imp'];
+function foglioDi(v) {
+  if (FOGLI[v]) return FOGLI[v];
+  if (DA_PROFILO.indexOf(v) < 0) return '';
+  for (let x = S.da[v], i = 0; x && i < 6; x = S.da[x], i++) { if (x === 'profilo') return 'popup'; if (DA_PROFILO.indexOf(x) < 0) return ''; }
+  return '';
+}
+// intestazione dentro il popup per le viste che usano quella in cima alla pagina
+function testaFoglio(sez, v) {
+  let t = sez.querySelector(':scope > .foglio-testa');
+  if (!t) {
+    t = el('div', { class: 'foglio-testa' },
+      el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Indietro', onclick: () => indietro() }, svgIco('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>')),
+      el('h2', { class: 'foglio-testa__titolo' }),
+      el('button', { type: 'button', class: 'tasto-tondo', 'aria-label': 'Aggiorna dati', onclick: () => $('btnRefresh').click() }, svgIco('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg>')));
+    sez.insertBefore(t, sez.firstChild);
+  }
+  t.querySelector('h2').textContent = TITLES[v] || '';
+}
 function go(v, tornando) {
   if (!tornando && S.view && S.view !== v && VISTE_RADICE.indexOf(v) < 0) S.da[v] = S.view;
   // la pagina che resta visibile sotto il foglio: quella da cui lo si apre (o quella sotto il foglio precedente)
-  const foglio = largo() && FOGLI[v] ? FOGLI[v] : '';
-  if (foglio) { const d = S.da[v]; S.sottoFoglio = d && !FOGLI[d] ? d : (S.sottoFoglio || 'home'); }
+  const foglio = largo() ? foglioDi(v) : '';
+  if (foglio) { const d = S.da[v]; S.sottoFoglio = d && !foglioDi(d) ? d : (S.sottoFoglio || 'home'); }
   const sotto = foglio ? S.sottoFoglio : v;
   try {
     if (VISTE_RADICE.indexOf(v) >= 0 || tornando) { if (history.state && history.state.vista) history.replaceState({ vista: v }, ''); }
@@ -454,6 +474,7 @@ function go(v, tornando) {
     const sez = $('v-' + k); sez.classList.toggle('hidden', k !== sezione && k !== sezSotto);
     sez.classList.toggle('foglio', !!foglio && k === sezione); if (foglio && k === sezione) sez.dataset.foglio = foglio;
     if (k === sezione && foglio) { sez.setAttribute('role', 'dialog'); sez.setAttribute('aria-modal', 'true'); } else { sez.removeAttribute('role'); sez.removeAttribute('aria-modal'); }
+    if (k === sezione && foglio && !sez.querySelector('.intestazione')) testaFoglio(sez, v);
   });
   $('foglioVelo').classList.toggle('hidden', !foglio);
   $('title').textContent = TITLES[sotto] || TITLES[v];
@@ -1274,7 +1295,7 @@ function renderMovimenti() {
     q.oninput = () => { clearTimeout(movTimer); movTimer = setTimeout(() => { F.q = q.value; F.n = 60; renderMovimenti(); }, 150); };
     const importa = el('button', { type: 'button', class: 'tasto-testo', onclick: () => go('imp') }, window.Icone ? svgIco(Icone.strumento('imp', 18)) : null, 'Importa');
     fill(box, [el('div', { class: 'intestazione' }, el('div', { class: 'intestazione__testi' }, el('h1', null, 'Movimenti')), importa),
-      el('label', { class: 'cerca' }, svgIco(lenteSvg), q), el('div', { id: 'movFiltri', class: 'fila fila--scorre' }), el('div', { id: 'movCorpo', class: 'mov-corpo' })]);
+      el('label', { class: 'cerca' }, svgIco(lenteSvg), q), el('div', { id: 'movFiltri', class: 'fila fila--scorre' }), el('aside', { id: 'movLato', class: 'mov-lato' }), el('div', { id: 'movCorpo', class: 'mov-corpo' })]);
   }
   const chip = (testo, on, azione, extra) => el('button', { type: 'button', class: 'chip chip--piccola chip--blu', 'aria-pressed': on ? 'true' : 'false', onclick: azione }, testo, extra || null);
   const conti = S.cfg.conti || [];
@@ -1314,7 +1335,14 @@ function renderMovimenti() {
   const kpiDs = (et, v, nota, cl) => el('div', { class: 'tessera kpi' },
     el('div', { class: 'kpi__testa' }, window.Icone ? svgIco(Icone.perEtichetta(et, 20)) : null, el('span', { class: 'etichetta' }, et)),
     el('div', { class: 'cifra ' + cl }, v), el('div', { class: 'kpi__nota' }, nota));
-  parti.push(el('div', { class: 'griglia' }, kpiDs('Entrate', conSegno(somma(ent)), quante(ent) + dove, 't-verde'), kpiDs('Uscite', conSegno(somma(usc)), quante(usc) + dove, '')));
+  const lato = parti.splice(0); // filtro dal grafico, coda e totali: su schermo largo vanno nella colonna a destra
+  lato.push(el('div', { class: 'griglia' }, kpiDs('Entrate', conSegno(somma(ent)), quante(ent) + dove, 't-verde'), kpiDs('Uscite', conSegno(somma(usc)), quante(usc) + dove, '')));
+  // 10/12/2026: solo su schermo largo, dove vanno le uscite del periodo (tocca una categoria per vederne i movimenti)
+  const perCat = {}; usc.filter(r => S.excl.indexOf(r.padre || padreOf[r.cat]) < 0).forEach(r => { const c = r.cat || 'Senza categoria'; perCat[c] = (perCat[c] || 0) - r.importo; });
+  const cats = Object.entries(perCat).sort((a, b) => b[1] - a[1]), totUsc = cats.reduce((t, c) => t + c[1], 0);
+  if (cats.length) lato.push(el('section', { class: 'tessera mov-cat' }, el('div', { class: 'etichetta' }, 'Dove vanno le uscite' + dove),
+    el('div', { class: 'bars' }, barList(cats.slice(0, 6), totUsc, c => { if (!filtri) F.mese = true; F.drill = { titolo: c, fig: c, da: 'mov' }; F.n = 60; renderMovimenti(); }, null, 'out'))));
+  fill($('movLato'), lato);
 
   if (!lista.length) parti.push(el('div', { class: 'tessera home-vuota' }, filtri ? 'Nessun movimento trovato: prova a togliere qualche filtro.' : 'Nessun movimento'));
   const giorni = [];

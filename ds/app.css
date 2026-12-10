@@ -58,6 +58,9 @@ body.in-home .top{display:none}
 .tasto-testo{height:40px;padding:0 12px;border:0;border-radius:12px;background:var(--tessera);box-shadow:0 3px 0 var(--bordo);display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:var(--testo);cursor:pointer;font-family:inherit}
 .tasto-testo:active{transform:translateY(3px);box-shadow:0 0 0 var(--bordo)}
 .mov-corpo{display:flex;flex-direction:column;gap:14px}
+.mov-lato{display:flex;flex-direction:column;gap:14px}
+.mov-lato:empty{display:none}
+.mov-cat{display:none}
 .tessera--attesa{background:var(--giallo-tenue);box-shadow:0 5px 0 color-mix(in srgb,var(--giallo) 35%,var(--bordo))}
 .mov-lista{overflow:hidden;padding:0}
 .scorri{position:relative;background:var(--rosso)}
@@ -406,7 +409,8 @@ body.senza-barra{padding-bottom:0}
   .pagina{max-width:1016px;padding:28px 0 40px}
   body:not(.in-home) .view>.pagina{padding-top:8px}
   /* liste e moduli: una colonna leggibile, allineata a sinistra come l'intestazione */
-  #v-mov .pagina>*,#v-det .pagina>*,#v-profilo .pagina>*,#v-chiusura .pagina>*,#v-chiusa .pagina>*,#v-carte .pagina>*,#v-cat .pagina>*,#v-cerca>*,#v-sd>*,#v-gc>*,#v-imp>*,#v-st1>*,#v-st2>*,#v-cc>*,#v-ins>*{max-width:760px;margin-left:0}
+  /* 10/12/2026: le pagine intere usano tutta la colonna come Home e Analisi; la colonna stretta resta solo nei fogli */
+  #v-det .pagina>*,#v-profilo .pagina>*,#v-chiusura .pagina>*,#v-chiusa .pagina>*,#v-carte .pagina>*{max-width:760px;margin-left:0}
   #v-rapido .pagina{max-width:520px}
   /* Home e Patrimonio: due colonne che scorrono come un giornale */
   #home,#pat,#conto{display:block;columns:2;column-gap:24px}
@@ -421,6 +425,19 @@ body.senza-barra{padding-bottom:0}
   .an-grid,.an-grid.two,.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))!important}
   .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
   #pat .griglia{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #v-st1>.griglia,#cerBody>.griglia{grid-template-columns:repeat(4,minmax(0,1fr))}
+  /* 10/12/2026: Movimenti usa tutta la larghezza: lista a sinistra, totali e categorie fissi a destra */
+  #mov{display:grid;grid-template-columns:minmax(0,1fr) 320px;column-gap:28px;align-items:start}
+  #mov>.intestazione{grid-column:1/-1}
+  #mov>.cerca,#mov>#movFiltri,#mov>#movCorpo{grid-column:1}
+  #mov>.cerca{margin-bottom:12px}
+  #movLato{grid-column:2;grid-row:2/span 3;position:sticky;top:24px;display:flex;flex-direction:column;gap:14px}
+  #movLato .griglia{grid-template-columns:1fr 1fr}
+  .mov-cat{display:block}
+  #movLato .bars{margin-top:10px}
+  /* dentro i popup (profilo › controlli, conti…) una colonna sola: due erano troppo strette */
+  .view.foglio .an-grid,.view.foglio .an-grid.two,.view.foglio .grid.two{grid-template-columns:1fr!important}
+  .view.foglio .cat-grid{grid-template-columns:1fr}
 }
 
 /* 09/12/2026: fogli su schermo largo: pannello a destra (dettaglio) o popup centrato
@@ -510,3 +527,10 @@ body:has(#setup.setup--onb:not(.hidden)) #setup{margin:0 auto}
 .prova-barra{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 14px;background:var(--giallo);color:#2A2824;font-size:13px;font-weight:600;text-align:center}
 .prova-barra button{border:0;border-radius:999px;padding:5px 12px;background:#2A2824;color:#fff;font:inherit;font-weight:800;cursor:pointer;flex:none}
 body:has(#setup:not(.hidden)) .prova-barra,body:has(#lock:not(.hidden)) .prova-barra{display:none}
+/* 10/12/2026: strumenti del Profilo dentro il popup */
+.foglio-testa{display:none}
+@media (min-width:1024px){
+  .view.foglio>.foglio-testa{display:flex;align-items:center;gap:12px;margin:0 0 18px}
+  .foglio-testa__titolo{flex:1;margin:0;font-size:24px;font-weight:900;letter-spacing:-.02em}
+  .view.foglio[data-foglio="popup"]:not(:has(>.pagina)){padding:32px 40px 36px}
+}
